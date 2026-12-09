@@ -1,0 +1,16 @@
+{
+  "place": "none",
+  "title": "Jesomi Buddy",
+  "overlay": {
+    "width": 320,
+    "height": 184
+  },
+  "palette": [
+    {
+      "title": "Rename Jesomi companion",
+      "command": "mod.open",
+      "args": { "name": "jesomi-buddy" },
+      "words": "jesomi buddy pet puppy companion rename name"
+    }
+  ]
+}

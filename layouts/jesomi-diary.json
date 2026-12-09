@@ -1,0 +1,645 @@
+{
+  "id": "root",
+  "title": "Jesomi Pastel Diary",
+  "theme": {
+    "dark": "jesomi-diary-dark",
+    "light": "jesomi-diary-light"
+  },
+  "background": {
+    "image": "backgrounds/jesomi-diary-dark.png",
+    "fit": "cover"
+  },
+  "terminal_opacity": 0.87,
+  "terminal_padding": [
+    8,
+    16
+  ],
+  "terminal_line_height": 1.15,
+  "titlebar": "none",
+  "traffic_lights": [
+    12,
+    16
+  ],
+  "preview": "layouts/jesomi-diary.png",
+  "options": {
+    "wallpaper": {
+      "kind": "choice",
+      "label": "Wallpaper",
+      "description": "Choose Jesomi diary backdrop (Night / Day / Solid).",
+      "default": "dark",
+      "choices": [
+        {
+          "value": "dark",
+          "label": "Night · Cocoa Diary"
+        },
+        {
+          "value": "light",
+          "label": "Day · Cream Diary"
+        },
+        {
+          "value": "off",
+          "label": "Solid · Theme Color"
+        }
+      ],
+      "set": {
+        "dark": {
+          "root": {
+            "background": {
+              "image": "backgrounds/jesomi-diary-dark.png",
+              "fit": "cover"
+            }
+          }
+        },
+        "light": {
+          "root": {
+            "background": {
+              "image": "backgrounds/jesomi-diary-light.png",
+              "fit": "cover"
+            }
+          }
+        },
+        "off": {
+          "root": {
+            "background": "chrome"
+          }
+        }
+      }
+    },
+    "terminal_opacity": {
+      "kind": "choice",
+      "label": "Terminal opacity",
+      "description": "How strongly the terminal background covers the Jesomi diary wallpaper.",
+      "default": "87",
+      "choices": [
+        {
+          "value": "65",
+          "label": "65% · Vivid backdrop"
+        },
+        {
+          "value": "78",
+          "label": "78% · Subtle"
+        },
+        {
+          "value": "87",
+          "label": "87% · Default"
+        },
+        {
+          "value": "95",
+          "label": "95% · High contrast"
+        },
+        {
+          "value": "100",
+          "label": "100% · Opaque"
+        }
+      ],
+      "set": {
+        "65": {
+          "root": {
+            "terminal_opacity": 0.65
+          }
+        },
+        "78": {
+          "root": {
+            "terminal_opacity": 0.78
+          }
+        },
+        "87": {
+          "root": {
+            "terminal_opacity": 0.87
+          }
+        },
+        "95": {
+          "root": {
+            "terminal_opacity": 0.95
+          }
+        },
+        "100": {
+          "root": {
+            "terminal_opacity": 1.0
+          }
+        }
+      }
+    },
+    "panel_opacity": {
+      "kind": "choice",
+      "label": "Panel opacity",
+      "description": "Translucency of the sidebar diary cards and right Files/Changes panel.",
+      "default": "dark_88",
+      "choices": [
+        {
+          "value": "dark_55",
+          "label": "Dark · 55% Translucent"
+        },
+        {
+          "value": "dark_75",
+          "label": "Dark · 75% Frosted"
+        },
+        {
+          "value": "dark_88",
+          "label": "Dark · 88% Rich"
+        },
+        {
+          "value": "light_75",
+          "label": "Light · 75% Frosted"
+        },
+        {
+          "value": "light_88",
+          "label": "Light · 88% Rich"
+        },
+        {
+          "value": "solid",
+          "label": "100% · Solid Theme"
+        }
+      ],
+      "set": {
+        "dark_55": {
+          "sidebar": {
+            "background": "#19141866"
+          },
+          "spaces": {
+            "background": "#2b242a8c"
+          },
+          "agents": {
+            "background": "#2b242a8c"
+          },
+          "jesomi-buddy": {
+            "background": "#2b242a8c"
+          },
+          "panel": {
+            "background": "#211b2099"
+          }
+        },
+        "dark_75": {
+          "sidebar": {
+            "background": "#19141880"
+          },
+          "spaces": {
+            "background": "#2b242abf"
+          },
+          "agents": {
+            "background": "#2b242abf"
+          },
+          "jesomi-buddy": {
+            "background": "#2b242abf"
+          },
+          "panel": {
+            "background": "#211b20cc"
+          }
+        },
+        "dark_88": {
+          "sidebar": {
+            "background": "#19141899"
+          },
+          "spaces": {
+            "background": "#2b242ae0"
+          },
+          "agents": {
+            "background": "#2b242ae0"
+          },
+          "jesomi-buddy": {
+            "background": "#2b242ae0"
+          },
+          "panel": {
+            "background": "#211b20e0"
+          }
+        },
+        "light_75": {
+          "sidebar": {
+            "background": "#f4ebe080"
+          },
+          "spaces": {
+            "background": "#fffdf8bf"
+          },
+          "agents": {
+            "background": "#fffdf8bf"
+          },
+          "jesomi-buddy": {
+            "background": "#fffdf8bf"
+          },
+          "panel": {
+            "background": "#fcf8f0cc"
+          }
+        },
+        "light_88": {
+          "sidebar": {
+            "background": "#f4ebe099"
+          },
+          "spaces": {
+            "background": "#fffdf8e0"
+          },
+          "agents": {
+            "background": "#fffdf8e0"
+          },
+          "jesomi-buddy": {
+            "background": "#fffdf8e0"
+          },
+          "panel": {
+            "background": "#fcf8f0e6"
+          }
+        },
+        "solid": {
+          "sidebar": {
+            "background": "chrome"
+          },
+          "spaces": {
+            "background": "surface"
+          },
+          "agents": {
+            "background": "surface"
+          },
+          "jesomi-buddy": {
+            "background": "surface"
+          },
+          "panel": {
+            "background": "background"
+          }
+        }
+      }
+    },
+    "pane_gaps": {
+      "kind": "choice",
+      "label": "Pane gaps",
+      "description": "Space between split panes.",
+      "default": "8",
+      "choices": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "4",
+          "label": "4"
+        },
+        {
+          "value": "8",
+          "label": "8"
+        },
+        {
+          "value": "12",
+          "label": "12"
+        }
+      ],
+      "set": {
+        "off": {
+          "sheet": {
+            "gap": 0
+          },
+          "main": {
+            "content": {
+              "pane": {
+                "gap": 0
+              }
+            }
+          }
+        },
+        "4": {
+          "sheet": {
+            "gap": 4
+          },
+          "main": {
+            "content": {
+              "pane": {
+                "gap": 4
+              }
+            }
+          }
+        },
+        "8": {
+          "sheet": {
+            "gap": 8
+          },
+          "main": {
+            "content": {
+              "pane": {
+                "gap": 8
+              }
+            }
+          }
+        },
+        "12": {
+          "sheet": {
+            "gap": 12
+          },
+          "main": {
+            "content": {
+              "pane": {
+                "gap": 12
+              }
+            }
+          }
+        }
+      }
+    },
+    "sidebar_button": {
+      "kind": "choice",
+      "label": "Sidebar button",
+      "description": "What clicking the sidebar button does.",
+      "default": "rail",
+      "choices": [
+        {
+          "value": "rail",
+          "label": "Fold to rail"
+        },
+        {
+          "value": "hide",
+          "label": "Hide"
+        }
+      ]
+    },
+    "space_marks": {
+      "kind": "choice",
+      "label": "Space marks",
+      "description": "How spaces are marked in the sidebar.",
+      "default": "letter",
+      "choices": [
+        {
+          "value": "color",
+          "label": "Color"
+        },
+        {
+          "value": "letter",
+          "label": "Letter"
+        }
+      ]
+    },
+    "helpers": {
+      "kind": "choice",
+      "label": "Helpers",
+      "description": "How an agent's helpers start in the agents list. Your own folds are kept.",
+      "default": "show",
+      "choices": [
+        {
+          "value": "show",
+          "label": "Show"
+        },
+        {
+          "value": "folded",
+          "label": "Folded"
+        }
+      ]
+    }
+  },
+  "type": "row",
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "background": "#19141899",
+      "children": [
+        {
+          "id": "sidebar-top",
+          "type": "block",
+          "content": {
+            "mod": "sheet-side",
+            "props": {
+              "part": "top"
+            }
+          },
+          "size": {
+            "px": 46
+          },
+          "window_drag": true
+        },
+        {
+          "id": "sidebar-lists",
+          "type": "column",
+          "gap": 8,
+          "padding": [
+            4,
+            8
+          ],
+          "children": [
+            {
+              "id": "spaces",
+              "type": "block",
+              "background": "#2b242ae0",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 10,
+              "content": {
+                "mod": "sheet-side",
+                "props": {
+                  "part": "spaces"
+                }
+              },
+              "size": {
+                "weight": 1
+              },
+              "min": 90
+            },
+            {
+              "id": "agents",
+              "type": "block",
+              "background": "#2b242ae0",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 10,
+              "content": {
+                "mod": "sheet-side",
+                "props": {
+                  "part": "agents"
+                }
+              },
+              "size": {
+                "weight": 1
+              },
+              "min": 90
+            }
+          ]
+        },
+        {
+          "id": "jesomi-buddy-wrap",
+          "type": "row",
+          "padding": [
+            4,
+            8
+          ],
+          "size": {
+            "px": 58
+          },
+          "children": [
+            {
+              "id": "jesomi-buddy",
+              "type": "block",
+              "background": "#2b242ae0",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 10,
+              "content": {
+                "mod": "jesomi-buddy",
+                "props": {
+                  "variant": "diary",
+                  "bare": true
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "sidebar-footer",
+          "type": "block",
+          "content": {
+            "mod": "sheet-side",
+            "props": {
+              "part": "foot"
+            }
+          },
+          "size": {
+            "px": 32
+          }
+        }
+      ],
+      "size": {
+        "px": 268
+      },
+      "min": 44,
+      "max": 480,
+      "resizable": false
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "children": [
+        {
+          "id": "tabs",
+          "type": "block",
+          "content": {
+            "mod": "jesomi-tabs"
+          },
+          "size": {
+            "px": 46
+          },
+          "window_drag": true
+        },
+        {
+          "id": "work-body",
+          "type": "row",
+          "children": [
+            {
+              "id": "sheet-left-margin",
+              "type": "row",
+              "children": [],
+              "size": {
+                "px": 8
+              },
+              "hidden": true
+            },
+            {
+              "id": "sheet",
+              "type": "row",
+              "gap": 8,
+              "children": [
+                {
+                  "id": "main",
+                  "type": "block",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "header": {
+                        "content": {
+                          "mod": "jesomi-pane"
+                        },
+                        "height": 32,
+                        "program_background": true
+                      },
+                      "border": {
+                        "width": 1,
+                        "color": "border"
+                      },
+                      "focus": {
+                        "width": 1,
+                        "color": "accent"
+                      },
+                      "focus_lone": false,
+                      "veil": 0.18,
+                      "gap": 8,
+                      "radius": 11,
+                      "lone": true
+                    }
+                  }
+                },
+                {
+                  "id": "panel",
+                  "type": "column",
+                  "background": "#211b20e0",
+                  "radius": 11,
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "children": [
+                    {
+                      "id": "panel-body",
+                      "type": "stack",
+                      "children": [
+                        {
+                          "id": "files",
+                          "type": "block",
+                          "content": {
+                            "mod": "files",
+                            "props": {
+                              "bare": true
+                            }
+                          }
+                        },
+                        {
+                          "id": "changes",
+                          "type": "block",
+                          "content": {
+                            "mod": "changes",
+                            "props": {
+                              "bare": true
+                            }
+                          }
+                        }
+                      ],
+                      "active": "files"
+                    }
+                  ],
+                  "size": {
+                    "px": 368
+                  },
+                  "min": 280,
+                  "max": 900,
+                  "hidden": true,
+                  "padding": [
+                    1,
+                    0
+                  ]
+                }
+              ],
+              "divider": {
+                "width": 1,
+                "color": "border"
+              }
+            },
+            {
+              "id": "sheet-right-margin",
+              "type": "row",
+              "children": [],
+              "size": {
+                "px": 8
+              }
+            }
+          ],
+          "resizable": false
+        },
+        {
+          "id": "work-bottom",
+          "type": "row",
+          "children": [],
+          "size": {
+            "px": 8
+          }
+        }
+      ],
+      "resizable": false
+    }
+  ]
+}

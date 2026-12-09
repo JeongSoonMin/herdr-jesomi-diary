@@ -1,0 +1,56 @@
+# Jesomi Pastel Diary
+
+A cozy pastel diary-card Herdr layout featuring Jesomi (a fluffy white Maltipoo puppy with light-brown drooping ears and pastel blue bow tie) on dot-grid corner-sticker wallpaper, rounded floating diary cards in the sidebar, pill tabs, live companion art, and automatic dark/light themes.
+
+![Jesomi Pastel Diary](preview.png)
+
+## What you see
+
+- **Window backdrop (`background`):** A full-bleed `cover` dot-grid stationery wallpaper with tiny watercolor Jesomi, paw-print, star-wand, and flower stickers tucked strictly into the outer corners (`backgrounds/jesomi-diary-dark.png` on cocoa-plum `#211b20`; `backgrounds/jesomi-diary-light.png` on cream milk-paper `#fcf8f0`).
+- **Left sidebar (`268px` wide, `min: 44`, `max: 480`, `#19141899`):**
+  - **Top bar (`46px`):** Window-draggable header with macOS traffic lights (`[12, 16]`) and sidebar toggle (`sheet-side` `part: "top"`).
+  - **Diary card stack (`sidebar-lists`):** `padding: [4, 8]`, `gap: 8`, no divider—`spaces` and `agents` (`sheet-side`) each sit inside their own rounded `10px` card (`background: #2b242ae0`, `1px` `border`).
+  - **Jesomi Buddy diary card (`jesomi-buddy-wrap` `58px`):** Wrapped with `padding: [4, 8]`, hosting `jesomi-buddy` (`variant: "diary"`, `bare: true`) inside a matching `10px` rounded card (`#2b242ae0`, `1px` `border`). Collapses to a `26×26px` avatar + corner dot in rail mode (`< 160px`).
+  - **Footer (`32px`):** Machine picker and Settings button (`sheet-side` `part: "foot"`).
+- **Right workspace (`work`):**
+  - **Tab bar (`46px`, `jesomi-tabs`):** Vertically centered rounded pill tabs—active tab `30px` tall (`radius: 9`) with a `1px` `accent` border (`#9ec5f5` dark / `#5288d4` light), inactive tabs `28px` tall (`radius: 8`), `+` pill button, and `Files` / `Changes` pill toggles.
+  - **Terminal sheet (`main`):** Rounded `11px` panes separated by `8px` gaps, `1px` `border`, `1px` `accent` focus outline, `0.18` veil on unfocused panes, and `0.87` `terminal_opacity`. Each pane uses a `32px` translucent `jesomi-pane` header showing the program icon, title, folder path, and a rounded git branch pill.
+  - **Side panel (`panel`, `368px` wide, hidden by default):** Translucent `11px` rounded container (`#211b20e0`) hosting `files` and `changes` (`bare: true`).
+
+## How it behaves
+
+- **Automatic Dark/Light themes:** Root `"theme": { "dark": "jesomi-diary-dark", "light": "jesomi-diary-light" }` pairs Jesomi's bow-tie sky blue (`#9ec5f5` / `#5288d4`) with cocoa-latte (`#211b20`) and milk-paper (`#fcf8f0`) surfaces.
+- **Jesomi Buddy states:** Reads `agents()` live in priority order:
+  - `blocked` → `art/confused.png` (`"Needs your help!"`, pulsing `blocked` dot); clicking runs `agent.focus` on the first blocked agent.
+  - `done` → `art/wave.png` (`"All done! ✨"`, `done` dot); clicking focuses the first done agent.
+  - `working` → `art/wand.png` (`"Casting code magic... ✨"`, pulsing `working` dot); clicking focuses the first working agent.
+  - `idle` → `art/bowtie.png` (`"Ready to help 🎀"` / `"You've got this! 🐾"` / `"Snack break soon? ✨"`); clicking cycles lines.
+- **Custom companion name:** Hovering the card reveals a pencil icon (`mods/workspace-chrome/square-pen.svg`), right-clicking the card or rail avatar, or running `Rename Jesomi companion` in the Command Palette (`mod.open` for `jesomi-buddy`) opens a `320×184` rename dialog (`InputState` + `Save` / `Cancel`, `Esc` to close). Leaving it blank resets to `"Jesomi"`; the custom name persists via `shared("jesomi.name")` / `setShared("jesomi.name", ...)`.
+- **Settings → Look options:**
+  - `Wallpaper`: switches `root.background` between `Night · Cocoa Diary` (`jesomi-diary-dark.png`), `Day · Cream Diary` (`jesomi-diary-light.png`), and `Solid · Theme Color` (`"chrome"`).
+  - `Terminal opacity`: `65%`, `78%`, `87%`, `95%`, `100%` (patches `root.terminal_opacity` and syncs `jesomi-pane` header alpha via `layoutOptions().terminal_opacity`).
+  - `Panel opacity`: `Dark · 55%`, `Dark · 75%`, `Dark · 88%`, `Light · 75%`, `Light · 88%`, `100% · Solid Theme` (patches `sidebar`, `spaces`, `agents`, `jesomi-buddy`, and `panel` backgrounds together).
+  - `Pane gaps`, `Sidebar button`, `Space marks`, `Helpers`: adjust spacing and `sheet-side` behavior.
+
+## Built from
+
+- **Layout:** `layouts/jesomi-diary.json` (`root` row → `sidebar` column + `work` column; `titlebar: "none"`, `traffic_lights: [12, 16]`, `terminal_padding: [8, 16]`, `terminal_line_height: 1.15`).
+- **Themes:** `themes/jesomi-diary-dark.json` and `themes/jesomi-diary-light.json` (all 6-digit `#rrggbb` tokens).
+- **Custom mods:**
+  - `mods/jesomi-buddy/` (`mod.json`, `main.js`, `art/{wand,wave,confused,sleep,bowtie}.png`) using `agents`, `layout`, `props`, `run`, `theme`.
+  - `mods/jesomi-tabs/` (`mod.json`, `main.js`, `sidebar.js`) using `spaces`, `panes`, `checking`, `run`, `openOverlay`, `theme`, `window`, `shared`, `setShared`, `layout`, `settings`.
+  - `mods/jesomi-pane/` (`mod.json`, `main.js`) using `panes`, `props`, `run`, `theme`, `home`, `layoutOptions`.
+- **Shipped mods used:** `sheet-side`, `files`, `changes`, `pane` icons (`mods/pane/*.svg`), `workspace-chrome` icons, `tabs` window caption icons.
+- **Assets:** `backgrounds/jesomi-diary-dark.png`, `backgrounds/jesomi-diary-light.png`, `layouts/jesomi-diary.png`.
+
+## Watch out
+
+- Every node ID referenced in `options.panel_opacity.set` (`sidebar`, `spaces`, `agents`, `jesomi-buddy`, `panel`) must exist in `layouts/jesomi-diary.json` (unknown node IDs cause Herdr layout validation errors).
+- `themes/*.json` must keep strict 6-digit `#rrggbb` hex values (alpha belongs on layout node backgrounds or mod styles via `withAlpha`).
+- `jesomi-tabs` uses `layout.select` / `layout.show` / `layout.hide` on node IDs `panel` and `panel-body`, and `sidebar.js` toggles `sidebar` and `sheet-left-margin`—keep those IDs intact.
+
+## Done when
+
+- `herdr-app check ~/.config/herdr-app/mods/jesomi-buddy`, `jesomi-tabs`, and `jesomi-pane` all exit `0`.
+- `herdr-app do layout.switch '{"name":"jesomi-diary"}'` switches cleanly and `herdr-app status` reports `"layout": "jesomi-diary"` with `"errors": []`.
+- Changing `Wallpaper`, `Terminal opacity`, and `Panel opacity` in Settings → Look updates the diary backdrop and card translucency immediately without `layout.error`.
