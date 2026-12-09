@@ -115,7 +115,7 @@
         },
         "100": {
           "root": {
-            "terminal_opacity": 1.0
+            "terminal_opacity": 1
           }
         }
       }
@@ -123,28 +123,20 @@
     "panel_opacity": {
       "kind": "choice",
       "label": "Panel opacity",
-      "description": "Translucency of the sidebar diary cards and right Files/Changes panel.",
-      "default": "dark_88",
+      "description": "Translucency of the sidebar and right Files/Changes panel.",
+      "default": "88",
       "choices": [
         {
-          "value": "dark_55",
-          "label": "Dark · 55% Translucent"
+          "value": "55",
+          "label": "55% · Vivid"
         },
         {
-          "value": "dark_75",
-          "label": "Dark · 75% Frosted"
+          "value": "75",
+          "label": "75% · Frosted"
         },
         {
-          "value": "dark_88",
-          "label": "Dark · 88% Rich"
-        },
-        {
-          "value": "light_75",
-          "label": "Light · 75% Frosted"
-        },
-        {
-          "value": "light_88",
-          "label": "Light · 88% Rich"
+          "value": "88",
+          "label": "88% · Rich"
         },
         {
           "value": "solid",
@@ -152,95 +144,64 @@
         }
       ],
       "set": {
-        "dark_55": {
+        "55": {
           "sidebar": {
-            "background": "#19141866"
-          },
-          "spaces": {
-            "background": "#2b242a8c"
-          },
-          "agents": {
-            "background": "#2b242a8c"
-          },
-          "jesomi-buddy": {
-            "background": "#2b242a8c"
+            "background": "chrome_55"
           },
           "panel": {
-            "background": "#211b2099"
+            "background": "panel_55"
+          },
+          "spaces": {
+            "background": "surface_55"
+          },
+          "agents": {
+            "background": "surface_55"
+          },
+          "jesomi-buddy": {
+            "background": "surface_55"
           }
         },
-        "dark_75": {
+        "75": {
           "sidebar": {
-            "background": "#19141880"
-          },
-          "spaces": {
-            "background": "#2b242abf"
-          },
-          "agents": {
-            "background": "#2b242abf"
-          },
-          "jesomi-buddy": {
-            "background": "#2b242abf"
+            "background": "chrome_75"
           },
           "panel": {
-            "background": "#211b20cc"
+            "background": "panel_75"
+          },
+          "spaces": {
+            "background": "surface_75"
+          },
+          "agents": {
+            "background": "surface_75"
+          },
+          "jesomi-buddy": {
+            "background": "surface_75"
           }
         },
-        "dark_88": {
+        "88": {
           "sidebar": {
-            "background": "#19141899"
-          },
-          "spaces": {
-            "background": "#2b242ae0"
-          },
-          "agents": {
-            "background": "#2b242ae0"
-          },
-          "jesomi-buddy": {
-            "background": "#2b242ae0"
+            "background": "chrome_88"
           },
           "panel": {
-            "background": "#211b20e0"
-          }
-        },
-        "light_75": {
-          "sidebar": {
-            "background": "#f4ebe080"
+            "background": "panel_88"
           },
           "spaces": {
-            "background": "#fffdf8bf"
+            "background": "surface_88"
           },
           "agents": {
-            "background": "#fffdf8bf"
+            "background": "surface_88"
           },
           "jesomi-buddy": {
-            "background": "#fffdf8bf"
-          },
-          "panel": {
-            "background": "#fcf8f0cc"
-          }
-        },
-        "light_88": {
-          "sidebar": {
-            "background": "#f4ebe099"
-          },
-          "spaces": {
-            "background": "#fffdf8e0"
-          },
-          "agents": {
-            "background": "#fffdf8e0"
-          },
-          "jesomi-buddy": {
-            "background": "#fffdf8e0"
-          },
-          "panel": {
-            "background": "#fcf8f0e6"
+            "background": "surface_88"
           }
         },
         "solid": {
           "sidebar": {
             "background": "chrome"
           },
+          "panel": {
+            "background": "background"
+          },
           "spaces": {
             "background": "surface"
           },
@@ -249,9 +210,6 @@
           },
           "jesomi-buddy": {
             "background": "surface"
-          },
-          "panel": {
-            "background": "background"
           }
         }
       }
@@ -280,18 +238,6 @@
         }
       ],
       "set": {
-        "off": {
-          "sheet": {
-            "gap": 0
-          },
-          "main": {
-            "content": {
-              "pane": {
-                "gap": 0
-              }
-            }
-          }
-        },
         "4": {
           "sheet": {
             "gap": 4
@@ -324,6 +270,18 @@
             "content": {
               "pane": {
                 "gap": 12
+              }
+            }
+          }
+        },
+        "off": {
+          "sheet": {
+            "gap": 0
+          },
+          "main": {
+            "content": {
+              "pane": {
+                "gap": 0
               }
             }
           }
@@ -384,7 +342,7 @@
     {
       "id": "sidebar",
       "type": "column",
-      "background": "#19141899",
+      "background": "chrome_88",
       "children": [
         {
           "id": "sidebar-top",
@@ -412,7 +370,7 @@
             {
               "id": "spaces",
               "type": "block",
-              "background": "#2b242ae0",
+              "background": "surface_88",
               "border": {
                 "width": 1,
                 "color": "border"
@@ -432,7 +390,7 @@
             {
               "id": "agents",
               "type": "block",
-              "background": "#2b242ae0",
+              "background": "surface_88",
               "border": {
                 "width": 1,
                 "color": "border"
@@ -465,7 +423,7 @@
             {
               "id": "jesomi-buddy",
               "type": "block",
-              "background": "#2b242ae0",
+              "background": "surface_88",
               "border": {
                 "width": 1,
                 "color": "border"
@@ -567,7 +525,7 @@
                 {
                   "id": "panel",
                   "type": "column",
-                  "background": "#211b20e0",
+                  "background": "panel_88",
                   "radius": 11,
                   "border": {
                     "width": 1,

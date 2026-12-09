@@ -4,8 +4,22 @@
   "selection": "#dce9f9",
   "cursor": "#5288d4",
   "ansi": [
-    "#59473f", "#c74c6b", "#358059", "#b5721d", "#4678c4", "#9359b3", "#2f8580", "#99877d",
-    "#7e6b60", "#da607e", "#46996d", "#cc852c", "#5b8cd6", "#a86ec7", "#3f9c96", "#3f2f27"
+    "#59473f",
+    "#c74c6b",
+    "#358059",
+    "#b5721d",
+    "#4678c4",
+    "#9359b3",
+    "#2f8580",
+    "#99877d",
+    "#7e6b60",
+    "#da607e",
+    "#46996d",
+    "#cc852c",
+    "#5b8cd6",
+    "#a86ec7",
+    "#3f9c96",
+    "#3f2f27"
   ],
   "colors": {
     "background": "#fcf8f0",
@@ -29,6 +43,15 @@
     "blocked": "#d45b78",
     "done": "#3e8c63",
     "idle": "#a69388",
-    "unknown": "#a69388"
+    "unknown": "#a69388",
+    "chrome_55": "#f4ebe066",
+    "chrome_75": "#f4ebe080",
+    "chrome_88": "#f4ebe099",
+    "panel_55": "#fcf8f099",
+    "panel_75": "#fcf8f0cc",
+    "panel_88": "#fcf8f0e0",
+    "surface_55": "#fffdf88c",
+    "surface_75": "#fffdf8bf",
+    "surface_88": "#fffdf8e0"
   }
 }
