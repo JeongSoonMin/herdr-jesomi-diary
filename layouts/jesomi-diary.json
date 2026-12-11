@@ -377,10 +377,7 @@
               },
               "radius": 10,
               "content": {
-                "mod": "sheet-side",
-                "props": {
-                  "part": "spaces"
-                }
+                "mod": "jesomi-tree"
               },
               "size": {
                 "weight": 1

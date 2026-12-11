@@ -9,7 +9,7 @@ A cozy pastel diary-card Herdr layout featuring Jesomi (a fluffy white Maltipoo 
 - **Window backdrop (`background`):** A full-bleed `cover` dot-grid stationery wallpaper with tiny watercolor Jesomi, paw-print, star-wand, and flower stickers tucked strictly into the outer corners (`backgrounds/jesomi-diary-dark.png` on cocoa-plum `#211b20`; `backgrounds/jesomi-diary-light.png` on cream milk-paper `#fcf8f0`).
 - **Left sidebar (`268px` wide, `min: 44`, `max: 480`, `#19141899`):**
   - **Top bar (`46px`):** Window-draggable header with macOS traffic lights (`[12, 16]`) and sidebar toggle (`sheet-side` `part: "top"`).
-  - **Diary card stack (`sidebar-lists`):** `padding: [4, 8]`, `gap: 8`, no divider—`spaces` and `agents` (`sheet-side`) each sit inside their own rounded `10px` card (`background: #2b242ae0`, `1px` `border`).
+  - **Diary card stack (`sidebar-lists`):** `padding: [4, 8]`, `gap: 8`, no divider—each list sits inside its own rounded `10px` card (`background: #2b242ae0`, `1px` `border`). The `spaces` card is `mods/jesomi-tree`: each space folds/unfolds (chevron, state persisted; the active space opens by default) onto its tabs, and each tab onto its panes — click a row to select/focus it there, double-click a tab to rename, right-click for the usual space/tab menus. `agents` stays `sheet-side`. In rail mode (< 160px) the tree degrades to plain space marks.
   - **Jesomi Buddy diary card (`jesomi-buddy-wrap` `58px`):** Wrapped with `padding: [4, 8]`, hosting `jesomi-buddy` (`variant: "diary"`, `bare: true`) inside a matching `10px` rounded card (`#2b242ae0`, `1px` `border`). Collapses to a `26×26px` avatar + corner dot in rail mode (`< 160px`).
   - **Footer (`32px`):** Machine picker and Settings button (`sheet-side` `part: "foot"`).
 - **Right workspace (`work`):**
@@ -38,6 +38,7 @@ A cozy pastel diary-card Herdr layout featuring Jesomi (a fluffy white Maltipoo 
 - **Themes:** `themes/jesomi-diary-dark.json` and `themes/jesomi-diary-light.json` (all 6-digit `#rrggbb` tokens).
 - **Custom mods:**
   - `mods/jesomi-buddy/` (`mod.json`, `main.js`, `art/{wand,wave,confused,sleep,bowtie}.png`) using `agents`, `layout`, `props`, `run`, `theme`.
+  - `mods/jesomi-tree/` (`mod.json`, `main.js`) — sidebar space→tab→pane tree; uses `spaces`, `panes`, `run`, `openOverlay`, `theme`, `layout`, `shared`, `setShared`, `layoutOptions`, `checking`. Reuses the shipped `space.colors` store and the sheet-side space menu / tab menu overlays.
   - `mods/jesomi-tabs/` (`mod.json`, `main.js`, `sidebar.js`) using `spaces`, `panes`, `checking`, `run`, `openOverlay`, `theme`, `window`, `shared`, `setShared`, `layout`, `settings`.
   - `mods/jesomi-pane/` (`mod.json`, `main.js`) using `panes`, `props`, `run`, `theme`, `home`, `layoutOptions`.
 - **Shipped mods used:** `sheet-side`, `files`, `changes`, `pane` icons (`mods/pane/*.svg`), `workspace-chrome` icons, `tabs` window caption icons.
