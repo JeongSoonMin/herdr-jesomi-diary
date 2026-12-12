@@ -45,7 +45,7 @@ Switch between your layouts anytime with `Cmd+Shift+L` (macOS) or `Ctrl+Shift+L`
 
 ## Companion Mods
 
-This layout ships completely self-contained using Herdr's built-in `sheet-side`, `files`, and `changes` panels. If you also use [herdr-macmon](https://github.com/JeongSoonMin/herdr-macmon) or [herdr-llmon](https://github.com/JeongSoonMin/herdr-llmon), you can add their blocks as additional diary cards in `sidebar-lists` in your local copy.
+This layout ships completely self-contained using Herdr's built-in `sheet-side` and `changes` panels plus the bundled `files-editor` Files panel (editable text previews, image preview, Save button / ⌘S). If you also use [herdr-macmon](https://github.com/JeongSoonMin/herdr-macmon) or [herdr-llmon](https://github.com/JeongSoonMin/herdr-llmon), you can add their blocks as additional diary cards in `sidebar-lists` in your local copy.
 
 ## License
 

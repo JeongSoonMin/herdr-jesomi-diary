@@ -15,7 +15,7 @@ A cozy pastel diary-card Herdr layout featuring Jesomi (a fluffy white Maltipoo 
 - **Right workspace (`work`):**
   - **Tab bar (`46px`, `jesomi-tabs`):** Vertically centered rounded pill tabs—active tab `30px` tall (`radius: 9`) with a `1px` `accent` border (`#9ec5f5` dark / `#5288d4` light), inactive tabs `28px` tall (`radius: 8`), `+` pill button, and `Files` / `Changes` pill toggles.
   - **Terminal sheet (`main`):** Rounded `11px` panes separated by `8px` gaps, `1px` `border`, `1px` `accent` focus outline, `0.18` veil on unfocused panes, and `0.87` `terminal_opacity`. Each pane uses a `32px` translucent `jesomi-pane` header showing the program icon, title, folder path, and a rounded git branch pill.
-  - **Side panel (`panel`, `368px` wide, hidden by default):** Translucent `11px` rounded container (`#211b20e0`) hosting `files` and `changes` (`bare: true`).
+  - **Side panel (`panel`, `368px` wide, hidden by default):** Translucent `11px` rounded container (`#211b20e0`) hosting `files-editor` and `changes` (`bare: true`).
 
 ## How it behaves
 
@@ -41,6 +41,7 @@ A cozy pastel diary-card Herdr layout featuring Jesomi (a fluffy white Maltipoo 
   - `mods/jesomi-tree/` (`mod.json`, `main.js`) — sidebar space→tab→pane tree; uses `spaces`, `panes`, `run`, `openOverlay`, `theme`, `layout`, `shared`, `setShared`, `layoutOptions`, `checking`. Reuses the shipped `space.colors` store and the sheet-side space menu / tab menu overlays.
   - `mods/jesomi-tabs/` (`mod.json`, `main.js`, `sidebar.js`) using `spaces`, `panes`, `checking`, `run`, `openOverlay`, `theme`, `window`, `shared`, `setShared`, `layout`, `settings`.
   - `mods/jesomi-pane/` (`mod.json`, `main.js`) using `panes`, `props`, `run`, `theme`, `home`, `layoutOptions`.
+  - `mods/files-editor/` (`mod.json`, `main.js`, folder/file SVGs) — editable drop-in replacement for the shipped read-only Files panel in this layout's `files` block: focused-pane folder tree with git status marks and live watch refresh; text files open in an editable syntax-highlighted editor (dirty dot, Save button, or `cmd-s` via `"layout:jesomi-diary": {"cmd-s": "files-editor.save"}` in keys.json) saving through `writeTextFile`'s stale-check (a file changed on disk since opening is rejected with a notice); files above ~512 KB open read-only (`readTextFile` caps at 1 MiB, so a truncated buffer must never be savable). Image previews copy the file into `data/files-editor/imgcache/` (keyed by path+mtime+size, newest 100 pruned at load) and render contain-fit — local files only; SVG sizes come from viewBox parsing, rasters from `sips`. Using `spaces`, `panes`, `focused`, `exec`, `readTextFile`, `writeTextFile`, `watchFolder`, `theme`, `settings`, `window`, `props`, `appHome`, `notify`, `checking`, `nextCommand`.
 - **Shipped mods used:** `sheet-side`, `files`, `changes`, `pane` icons (`mods/pane/*.svg`), `workspace-chrome` icons, `tabs` window caption icons.
 - **Assets:** `backgrounds/jesomi-diary-dark.png`, `backgrounds/jesomi-diary-light.png`, `layouts/jesomi-diary.png`.
 
