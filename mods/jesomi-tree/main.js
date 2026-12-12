@@ -1,7 +1,8 @@
 // Jesomi Tree — the sidebar's Spaces list as a tree: every space opens onto its
 // tabs, and every tab onto its panes (splits). Click a row to go there, click the
 // chevron to fold a space. Fold state persists per space; by default only the
-// active space is open. Right-click a space or tab for its usual menu. In rail
+// active space is open and selecting one unfolds it — the header's auto-expand
+// switch turns that off, leaving everything folded until opened by hand. Right-click a space or tab for its usual menu. In rail
 // mode (< 160px) it falls back to plain space marks, like the shipped list.
 
 import { View, div, svg, image } from "gpui-kit";
@@ -13,6 +14,8 @@ const DEFAULT_SIDEBAR_WIDTH = 268;
 const EXPANDED_THRESHOLD = 160; // below this the sidebar is a rail: marks only
 const RAIL_CELL = 32;
 const EXPANDED_KEY="jesomi...nded";
+// Auto-expand preference: selecting a space opens its tree unless switched off.
+const AUTO_PREF = "jesomi-tree.auto-open";
 
 function findNode(node, id) {
   if (node?.id === id) return node;
@@ -62,6 +65,8 @@ export default class JesomiTree extends View {
       const saved = JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? "{}");
       this.expanded = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
     } catch { this.expanded = {}; }
+    // Auto-expand stays on unless switched off; stored like fold state.
+    try { this.autoOpen = localStorage.getItem(AUTO_PREF) !== "0"; } catch { this.autoOpen = true; }
   }
 
   save() {
@@ -69,8 +74,16 @@ export default class JesomiTree extends View {
     try { localStorage.setItem(EXPANDED_KEY, JSON.stringify(this.expanded)); } catch {}
   }
 
-  // Open unless folded by hand; a space nobody touched follows the active one.
+  setAutoOpen(on, cx) {
+    this.autoOpen = Boolean(on);
+    if (!checking()) { try { localStorage.setItem(AUTO_PREF, this.autoOpen ? "1" : "0"); } catch {} }
+    cx.notify();
+  }
+
+  // Open unless folded by hand; a space nobody touched follows the active one —
+  // but only while auto-expand is on. With it off, nothing opens until unfolded.
   isOpen(s) {
+    if (!this.autoOpen) return Boolean(this.expanded[s.id]);
     return this.expanded[s.id] ?? Boolean(s.active);
   }
 
@@ -122,7 +135,7 @@ export default class JesomiTree extends View {
       .tooltip(s.name)
       .on_mouse_down("left", (_e, cx) => {
         run("space.select", { id: s.id });
-        if (!open) this.toggle(s, cx);
+        if (this.autoOpen && !open) this.toggle(s, cx);
         else cx.notify();
       })
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.spaceMenu(s); })
@@ -250,11 +263,20 @@ export default class JesomiTree extends View {
       .on_click(() => run("space.new"))
       .child(svg("mods/workspace-chrome/plus.svg").size(13));
 
+    // Checkbox-style switch for selection-driven unfolding; rail mode shows no
+    // tree at all, so the switch only lives in the expanded header.
+    const autoBtn = h_flex().id("tree-auto-expand").size(24).flex_none().items_center().justify_center().rounded(6)
+      .text_color(this.autoOpen ? t.accent : t.dim)
+      .hover(st => st.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+      .tooltip(this.autoOpen ? "Auto-expand on — click to turn off" : "Auto-expand off — click to turn on")
+      .on_click((_e, cx) => this.setAutoOpen(!this.autoOpen, cx))
+      .child(svg(this.autoOpen ? "mods/workspace-chrome/check.svg" : "mods/workspace-chrome/square.svg").size(13));
+
     const header = narrow
       ? h_flex().h(34).flex_none().items_center().justify_center().child(plus)
       : h_flex().h(30).flex_none().px(8).items_center().justify_between()
         .text_size(11.5).font_medium().text_color(t.dim)
-        .child("Spaces").child(plus);
+        .child("Spaces").child(h_flex().gap(2).items_center().child(autoBtn).child(plus));
 
     return v_flex().size_full().min_h(0).text_size(13)
       .child(header)
