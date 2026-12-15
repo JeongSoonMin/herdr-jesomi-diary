@@ -20,6 +20,12 @@ const DIARY_IDLE_LINES = [
   "Snack break soon? ✨",
 ];
 
+const WINTER_IDLE_LINES = [
+  "Watching the snow ❄️",
+  "Cozy by the window ⛄",
+  "Warm cocoa break? ☕",
+];
+
 function buddyName() {
   const v = shared(NAME_KEY);
   return typeof v === "string" && v.trim() ? v.trim() : DEFAULT_NAME;
@@ -134,15 +140,19 @@ export default class JesomiBuddy extends View {
       };
     }
 
-    const lines = variant === "diary" ? DIARY_IDLE_LINES : COZY_IDLE_LINES;
-    const sprite = variant === "diary"
-      ? "mods/jesomi-buddy/art/bowtie.png"
-      : "mods/jesomi-buddy/art/sleep.png";
+    const lines = variant === "winter" ? WINTER_IDLE_LINES
+      : variant === "diary" ? DIARY_IDLE_LINES
+      : COZY_IDLE_LINES;
+    const sprite = variant === "winter"
+      ? "mods/jesomi-buddy/art/muffler.png"
+      : variant === "diary"
+        ? "mods/jesomi-buddy/art/bowtie.png"
+        : "mods/jesomi-buddy/art/sleep.png";
 
     return {
       sprite,
       status: lines[this.pet % lines.length],
-      sub: list.length > 0 ? `${list.length} idle` : "cozy standby",
+      sub: list.length > 0 ? `${list.length} idle` : (variant === "winter" ? "snow standby" : "cozy standby"),
       color: t.accent,
       target: null,
       pulse: false,
@@ -281,6 +291,34 @@ export default class JesomiBuddy extends View {
       .rounded_full()
       .bg(m.color)
       .when(m.pulse, (el) => el.loop("opacity", { from: 0.4, to: 1, period: 1200 }));
+
+    if (p.strip) {
+      return h_flex()
+        .id("jesomi-hearth")
+        .size_full()
+        .items_center()
+        .justify_center()
+        .gap(9)
+        .px(14)
+        .cursor_pointer()
+        .tooltip(m.target ? "Click to focus agent · Right-click to rename" : `Click to pet ${name} · Right-click to rename`)
+        .on_click(onClick)
+        .on_mouse_down("right", onRightClick)
+        .child(
+          div()
+            .size(38)
+            .flex_none()
+            .rounded_full()
+            .bg(tintBg)
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(image(m.sprite).size(30))
+        )
+        .child(div().flex_none().text_size(12).font_semibold().text_color(t.foreground).child(name))
+        .child(dot)
+        .child(div().min_w(0).truncate().text_size(11.5).text_color(m.color).child(m.status));
+    }
 
     const row = h_flex()
       .id("jesomi-card")
