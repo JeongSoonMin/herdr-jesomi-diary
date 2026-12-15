@@ -383,7 +383,7 @@ export default class JesomiBuddy extends View {
                           cx.stop_propagation();
                           this.openRename();
                         })
-                        .child(svg("mods/workspace-chrome/square-pen.svg").size(11))
+                        .child(svg("mods/jesomi-buddy/art/square-pen.svg").size(11))
                     )
                   )
               )
