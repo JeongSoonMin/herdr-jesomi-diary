@@ -131,7 +131,7 @@ export default class JesomiBuddy extends View {
     const working = list.filter((a) => a.status === "working");
     if (working.length > 0) {
       return {
-        sprite: "mods/jesomi-buddy/art/wand.png",
+        sprite: "mods/jesomi-buddy/art/walk.png",
         status: "Casting code magic... ✨",
         sub: `${working.length} working`,
         color: t.working,
@@ -142,7 +142,7 @@ export default class JesomiBuddy extends View {
 
     const lines = variant === "winter" ? WINTER_IDLE_LINES
       : variant === "diary" ? DIARY_IDLE_LINES
-      : COZY_IDLE_LINES;
+        : COZY_IDLE_LINES;
     const sprite = variant === "winter"
       ? "mods/jesomi-buddy/art/muffler.png"
       : variant === "diary"
