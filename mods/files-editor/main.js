@@ -3,9 +3,11 @@
 // ("files-editor.save" in keys.json). Open from a command: "open:<rel-path>".
 // Right-click a row (or the empty tree) for a context menu; the same mod draws
 // that popup and the create/rename/trash dialogs it opens, from props.
+import * as fs from "fs/promises";
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, writeTextFile, watchFolder, theme, settings, window, props, appHome, notify, checking, nextCommand, openOverlay, closeOverlay, run } from "herdr";
+import { imageDims, windowsLiteral } from "./compat.js";
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "svg", "gif", "webp", "bmp", "ico", "tiff"]);
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
@@ -22,7 +24,34 @@ function location() {
 const key = () => JSON.stringify(location());
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
 
+// Windows has no POSIX shell, so local operations get native implementations below.
+// `on` marks files on another machine — there the sh/exec paths stay the only option.
+const isWinLocal = (on) => !on && window()?.platform === "windows";
+
+// cp -R equivalent for the Windows-local duplicate path: the runtime fs surface has no
+// copy or rename API, so directories are rebuilt recursively from their entries.
+async function copyTree(src, dest) {
+  const entries = await fs.readdir(src, { withFileTypes: true });
+  await fs.mkdir(dest, { recursive: true });
+  for (const entry of entries) {
+    if (entry.isDirectory()) await copyTree(under(src, entry.name), under(dest, entry.name));
+    else await fs.writeFile(under(dest, entry.name), await fs.readFile(under(src, entry.name)));
+  }
+}
+
 async function directory(path, on) {
+  if (isWinLocal(on)) {
+    // readdir rejects when the path is absent or not a folder — the same contract as
+    // the sh script's trailing `test -d` exit code.
+    const entries = await fs.readdir(path, { withFileTypes: true });
+    const out = [];
+    for (const entry of entries) {
+      if (entry.name === ".git") continue;
+      out.push({ name: entry.name, dir: entry.isDirectory() });
+      if (out.length > 500) break; // same cap as the sh loop
+    }
+    return out;
+  }
   const script = 'n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*/}; [ "$name" = .git ] && continue; if [ -d "$p" ]; then kind=d; else kind=f; fi; printf "%s\\0%s\\0" "$kind" "$name"; n=$((n+1)); [ "$n" -gt 500 ] && break; done; test -d "$1"';
   const r = await exec("sh", ["-c", script, "fe-dir", path], { on });
   if (r.code !== 0) throw new Error(r.stderr || "Cannot list this folder");
@@ -31,11 +60,21 @@ async function directory(path, on) {
   return out;
 }
 
-// mtime and size in one call, BSD stat first then GNU. Null when unreadable.
+// mtime and size in one call — BSD/GNU stat on POSIX, a single PowerShell Get-Item on
+// Windows (the runtime fs surface has no stat). Null when unreadable.
 async function statInfo(path, on) {
-  const r = await exec("sh", ["-c", 'stat -f "%m %z" "$1" 2>/dev/null || stat -c "%Y %s" "$1" 2>/dev/null', "fe-stat", path], { on });
-  if (r.code !== 0) return null;
-  const parts = r.stdout.trim().split(/\s+/);
+  let text;
+  if (isWinLocal(on)) {
+    const script = `$ErrorActionPreference='Stop'; try { $i = Get-Item -LiteralPath ${windowsLiteral(path)} -Force; Write-Output ([Math]::Floor(($i.LastWriteTimeUtc - [datetime]'1970-01-01').TotalSeconds) + ' ' + $i.Length); exit 0 } catch { exit 5 }`;
+    const r = await exec("powershell", ["-NoProfile", "-Command", script], { timeout: 10_000 }).catch(() => null);
+    if (!r || r.code !== 0) return null;
+    text = (r.stdout ?? "").trim();
+  } else {
+    const r = await exec("sh", ["-c", 'stat -f "%m %z" "$1" 2>/dev/null || stat -c "%Y %s" "$1" 2>/dev/null', "fe-stat", path], { on });
+    if (r.code !== 0) return null;
+    text = r.stdout.trim();
+  }
+  const parts = text.split(/\s+/);
   if (parts.length < 2) return null;
   return { mtime: Number(parts[0]), size: Number(parts[1]) };
 }
@@ -137,9 +176,19 @@ export default class FilesEditor extends View {
     if (!checking()) { this.input.focus(); cx.timer.after(200, () => this.input?.focus()); }
   }
 
-  // Keep the image cache small: newest 100 entries, oldest removed.
+  // Keep the image cache small: at most 100 entries, evicting in directory order. The
+  // old sh version kept the newest by mtime; without a stat API there is no portable
+  // way to read mtimes, and eviction order only decides when a cached copy has to be
+  // remade — correctness never depends on it (runs once at init, guarded by checking()).
   async pruneCache() {
-    try { await exec("sh", ["-c", 'cd "$1" 2>/dev/null && ls -1t | tail -n +101 | while read -r f; do rm -f -- "$f"; done', "fe-prune", `${appHome()}/${CACHE_DIR}`]); } catch { }
+    try {
+      const dir = `${appHome()}/${CACHE_DIR}`;
+      if (!(await fs.exists(dir).catch(() => false))) return;
+      const names = await fs.readdir(dir);
+      for (const stale of names.slice(100)) {
+        await fs.unlink(`${dir}/${stale}`).catch(() => {});
+      }
+    } catch { }
   }
 
   refreshIfDue(cx) {
@@ -226,8 +275,10 @@ export default class FilesEditor extends View {
             // A folder that was renamed or moved to the Trash: drop it from the
             // tree instead of failing the whole refresh. Any other failure
             // (permissions, say) still surfaces.
-            const gone = await exec("sh", ["-c", 'test -d "$1"', "fe-dir-live", under(cwd, path)], { on })
-              .then(r => r.code !== 0).catch(() => false);
+            const gone = isWinLocal(on)
+              ? !(await fs.exists(under(cwd, path)).catch(() => false)) // stat-based probe; a path that became a file still surfaces the load error
+              : await exec("sh", ["-c", 'test -d "$1"', "fe-dir-live", under(cwd, path)], { on })
+                  .then(r => r.code !== 0).catch(() => false);
             if (!gone) throw e;
             this.folders.delete(path); this.entries.delete(path);
           }
@@ -303,22 +354,28 @@ export default class FilesEditor extends View {
     if (on) { this.fileError = "Image preview works for files on this computer only"; return; }
     const info = await statInfo(abs).catch(() => null);
     if (!info || !Number.isFinite(info.size)) { this.fileError = "This file is no longer available"; return; }
-    let w = 0, h = 0;
+    let w = 0, h = 0, bytes = null;
     if (ext === "svg") {
       const text = await readTextFile(abs).catch(() => null);
       const dims = svgDims(text ?? "");
       w = dims.w; h = dims.h;
     } else {
-      // sips doubles as the format gate: anything macOS can decode has dimensions.
-      const r = await exec("sips", ["-g", "pixelWidth", "-g", "pixelHeight", abs]).catch(() => null);
-      const pw = /pixelWidth:\s*(\d+)/.exec(r?.stdout ?? ""), ph = /pixelHeight:\s*(\d+)/.exec(r?.stdout ?? "");
-      if (!pw || !ph) { this.fileError = `Cannot preview ${ext.toUpperCase()} images on this system`; return; }
-      w = Number(pw[1]); h = Number(ph[1]);
+      // PNG/JPEG/GIF/BMP headers parse anywhere (compat.js); sips stays as the format
+      // gate for everything else on macOS, where it exists.
+      if (["png", "jpg", "jpeg", "gif", "bmp"].includes(ext)) bytes = await fs.readFile(abs).catch(() => null);
+      const dims = bytes ? imageDims(bytes) : null;
+      if (dims) { w = dims.w; h = dims.h; }
+      else {
+        const r = await exec("sips", ["-g", "pixelWidth", "-g", "pixelHeight", abs]).catch(() => null);
+        const pw = /pixelWidth:\s*(\d+)/.exec(r?.stdout ?? ""), ph = /pixelHeight:\s*(\d+)/.exec(r?.stdout ?? "");
+        if (!pw || !ph) { this.fileError = `Cannot preview ${ext.toUpperCase()} images on this system`; return; }
+        w = Number(pw[1]); h = Number(ph[1]);
+      }
     }
     // image() resolves against the app folder, so cache a copy there, keyed by path+mtime+size.
     const name = `${hash(`${abs}|${info.mtime}|${info.size}`)}.${ext === "jpeg" ? "jpg" : ext}`;
-    await exec("mkdir", ["-p", `${appHome()}/${CACHE_DIR}`]);
-    await exec("cp", [abs, `${appHome()}/${CACHE_DIR}/${name}`]);
+    await fs.mkdir(`${appHome()}/${CACHE_DIR}`, { recursive: true });
+    await fs.writeFile(`${appHome()}/${CACHE_DIR}/${name}`, bytes ?? (await fs.readFile(abs))); // reuse the header-read bytes when we have them
     if (this.file !== path || !this.current(context)) return;
     this.img = { rel: `${CACHE_DIR}/${name}`, w: w || 300, h: h || 200, bytes: info.size };
   }
@@ -436,6 +493,23 @@ export default class FilesEditor extends View {
     const stem = found?.[1] ? found[1] : name, ext = found?.[1] ? found[2] : "";
     const script = 'dir=$1; name=$2; stem=$3; ext=$4; n=1\nwhile :; do cand="$stem copy$([ "$n" -gt 1 ] && printf " %s" "$n")$ext"; [ -e "$dir/$cand" ] || break; n=$((n+1)); done\ncp -R "$dir/$name" "$dir/$cand" || exit 2\nprintf "%s" "$cand"';
     cx.spawn(async () => {
+      if (isWinLocal(menu.on)) {
+        // Same "X copy.ext" / "X copy 2.ext" naming as the sh loop, copied with fs.
+        let candidate = null;
+        try {
+          const dir = dirName(abs);
+          let n = 1;
+          for (;;) {
+            candidate = `${stem} copy${n > 1 ? ` ${n}` : ""}${ext}`;
+            if (!(await fs.exists(under(dir, candidate)).catch(() => false))) break;
+            n += 1;
+          }
+          await copyTree(abs, under(dir, candidate));
+        } catch { notify({ title: "Could not duplicate", body: menu.path, level: "error", timeout: 2600 }); return; }
+        run("files-editor.refresh");
+        notify({ title: "Duplicated", body: candidate || menu.path, level: "success", timeout: 1800 });
+        return;
+      }
       const r = await exec("sh", ["-c", script, "fe-copy", dirName(abs), name, stem, ext], { on: menu.on }).catch(() => null);
       if (r?.code !== 0) { notify({ title: "Could not duplicate", body: menu.path, level: "error", timeout: 2600 }); return; }
       run("files-editor.refresh");
@@ -465,9 +539,21 @@ export default class FilesEditor extends View {
     const dir = absPath(d.root, d.dir);
     const script = 'dir=$1; name=$2; kind=$3\n[ -e "$dir/$name" ] && exit 4\nif [ "$kind" = d ]; then mkdir "$dir/$name" || exit 5; else : > "$dir/$name" || exit 5; fi';
     cx.spawn(async (cx) => {
-      const r = await exec("sh", ["-c", script, "fe-new", dir, name, d.folder ? "d" : "f"], { on: d.on }).catch(e => ({ code: 6, stderr: String(e) }));
-      if (r.code === 4) { this.pending = false; this.error = `“${name}” already exists.`; cx.notify(); return; }
-      if (r.code !== 0) { this.pending = false; this.error = (r.stderr || "Could not create it").trim(); cx.notify(); return; }
+      if (isWinLocal(d.on)) {
+        try {
+          if (await fs.exists(under(dir, name)).catch(() => false)) throw Object.assign(new Error(`“${name}” already exists.`), { feExists: true });
+          if (d.folder) await fs.mkdir(under(dir, name));
+          else await fs.writeFile(under(dir, name), "");
+        } catch (err) {
+          this.pending = false;
+          this.error = err?.feExists ? String(err.message) : String(err?.message ?? err ?? "Could not create it");
+          cx.notify(); return;
+        }
+      } else {
+        const r = await exec("sh", ["-c", script, "fe-new", dir, name, d.folder ? "d" : "f"], { on: d.on }).catch(e => ({ code: 6, stderr: String(e) }));
+        if (r.code === 4) { this.pending = false; this.error = `“${name}” already exists.`; cx.notify(); return; }
+        if (r.code !== 0) { this.pending = false; this.error = (r.stderr || "Could not create it").trim(); cx.notify(); return; }
+      }
       closeOverlay(overlay);
       run("files-editor.refresh");
       notify({ title: d.folder ? "Folder created" : "File created", body: name, level: "success", timeout: 1800 });
@@ -478,7 +564,13 @@ export default class FilesEditor extends View {
     const src = absPath(d.root, d.path), dst = absPath(d.root, dirName(d.path) ? `${dirName(d.path)}/${name}` : name);
     const script = 'src=$1; dst=$2\n[ "$src" = "$dst" ] && exit 0\n[ -e "$dst" ] && exit 4\nmv "$src" "$dst" || exit 5';
     cx.spawn(async (cx) => {
-      const r = await exec("sh", ["-c", script, "fe-rename", src, dst], { on: d.on }).catch(e => ({ code: 6, stderr: String(e) }));
+      // Move-Item keeps rename atomic where possible and works for folders too — the
+      // runtime fs surface has no rename API. Literals are single-quoted by
+      // windowsLiteral, so spaces/apostrophes in names survive.
+      const ps = `$ErrorActionPreference='Stop'; try { if ([System.IO.File]::Exists(${windowsLiteral(dst)}) -or [System.IO.Directory]::Exists(${windowsLiteral(dst)})) { exit 4 }; Move-Item -LiteralPath ${windowsLiteral(src)} -Destination ${windowsLiteral(dst)}; exit 0 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 5 }`;
+      const r = isWinLocal(d.on)
+        ? await exec("powershell", ["-NoProfile", "-Command", ps], { timeout: 20_000 }).catch(e => ({ code: 6, stderr: String(e) }))
+        : await exec("sh", ["-c", script, "fe-rename", src, dst], { on: d.on }).catch(e => ({ code: 6, stderr: String(e) }));
       if (r.code === 4) { this.pending = false; this.error = `“${name}” already exists.`; cx.notify(); return; }
       if (r.code !== 0) { this.pending = false; this.error = (r.stderr || "Could not rename it").trim(); cx.notify(); return; }
       closeOverlay(overlay);
@@ -491,7 +583,12 @@ export default class FilesEditor extends View {
     const src = absPath(d.root, d.path);
     const script = 'src=$1\ncase "$src" in ""|/) exit 2;; esac\nname=${src##*/}\nif [ "$(uname)" = Darwin ]; then dest=$HOME/.Trash; else dest=$HOME/.local/share/Trash/files; fi\nmkdir -p "$dest" || exit 3\ncand=$dest/$name; n=1\nwhile [ -e "$cand" ]; do cand=$dest/$name.$n; n=$((n+1)); done\nmv "$src" "$cand" || exit 4';
     cx.spawn(async (cx) => {
-      const r = await exec("sh", ["-c", script, "fe-trash", src], { on: d.on }).catch(e => ({ code: 5, stderr: String(e) }));
+      // The Recycle Bin via the VisualBasic shell helper is Windows' real "Move to
+      // Trash"; OnlyErrorDialogs keeps a non-interactive exec from ever popping UI.
+      const ps = `$ErrorActionPreference='Stop'; Add-Type -AssemblyName Microsoft.VisualBasic; try { if ([System.IO.Directory]::Exists(${windowsLiteral(src)})) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory(${windowsLiteral(src)}, 'OnlyErrorDialogs', 'SendToRecycleBin') } else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(${windowsLiteral(src)}, 'OnlyErrorDialogs', 'SendToRecycleBin') }; exit 0 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 5 }`;
+      const r = isWinLocal(d.on)
+        ? await exec("powershell", ["-NoProfile", "-Command", ps], { timeout: 30_000 }).catch(e => ({ code: 6, stderr: String(e) }))
+        : await exec("sh", ["-c", script, "fe-trash", src], { on: d.on }).catch(e => ({ code: 5, stderr: String(e) }));
       if (r.code !== 0) { this.pending = false; this.error = (r.stderr || "Could not move it to the Trash").trim(); cx.notify(); return; }
       closeOverlay(overlay);
       run("files-editor.refresh");
