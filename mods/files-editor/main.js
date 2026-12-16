@@ -1,9 +1,11 @@
 // A file browser for the focused pane's folder with editable text previews,
 // image previews and git status marks. Save: the header button or cmd-s
 // ("files-editor.save" in keys.json). Open from a command: "open:<rel-path>".
+// Right-click a row (or the empty tree) for a context menu; the same mod draws
+// that popup and the create/rename/trash dialogs it opens, from props.
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, writeTextFile, watchFolder, theme, settings, window, props, appHome, notify, checking, nextCommand } from "herdr";
+import { v_flex, h_flex, Editor, EditorState, InputState, Input } from "gpui-base";
+import { spaces, panes, focused, exec, readTextFile, writeTextFile, watchFolder, theme, settings, window, props, appHome, notify, checking, nextCommand, openOverlay, closeOverlay, run } from "herdr";
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "svg", "gif", "webp", "bmp", "ico", "tiff"]);
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
@@ -60,8 +62,53 @@ function fmtBytes(n) {
   return `${(n / 1048576).toFixed(1)} MB`;
 }
 
+const baseName = path => path.split("/").pop() || path;
+const dirName = path => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) || "/" : "");
+const absPath = (root, path) => (path ? under(root, path) : root);
+
+// The context menu's items, shared by the panel (for the popup's height) and
+// the popup copy it opens. null is a separator.
+function menuEntries(menu) {
+  const local = !menu.on;
+  const ext = menu.path.includes(".") ? menu.path.split(".").pop().toLowerCase() : "";
+  const rows = [];
+  const add = (id, label, icon) => rows.push({ id, label, icon });
+  const sep = () => { if (rows.length && rows[rows.length - 1] !== null) rows.push(null); };
+  if (menu.path) {
+    if (!menu.dir) add("open", "Open", "file-text");
+    if (menu.dir) {
+      add("new-file", "New File…", "plus");
+      add("new-folder", "New Folder…", "folder-plus");
+    } else if (local) add("default", "Open in Default App", "square");
+    if (local) add("reveal", menu.dir ? "Open in Finder" : "Reveal in Finder", "folder");
+    sep();
+    add("copy-rel", "Copy Relative Path", "files");
+    add("copy-abs", "Copy Absolute Path", "files");
+    add("copy-name", "Copy Name", "file-text");
+    if (!menu.dir && !IMAGE_EXTS.has(ext)) add("copy-body", "Copy Contents", "files");
+    sep();
+    add("rename", "Rename…", "square-pen");
+    add("duplicate", "Duplicate", "layers");
+    add("trash", "Move to Trash…", "x");
+    sep();
+  } else {
+    add("new-file", "New File…", "plus");
+    add("new-folder", "New Folder…", "folder-plus");
+    if (local) add("reveal", "Open in Finder", "folder");
+    sep();
+    add("copy-abs", "Copy Folder Path", "files");
+    sep();
+  }
+  add("refresh", "Refresh", "spinner");
+  return rows;
+}
+const menuHeight = rows => 12 + rows.reduce((n, row) => n + (row ? 28 : 9), 0);
+const icon = name => `mods/workspace-chrome/${name}.svg`;
+
 export default class FilesEditor extends View {
   init(_props, cx) {
+    const p = props();
+    if (p?.menu || p?.dialog) { this.initOverlay(p, cx); return; }
     this.saved = new Map();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.box = null; // the image pane's measured size
@@ -70,7 +117,24 @@ export default class FilesEditor extends View {
     if (checking()) return;
     this.pruneCache();
     // Keys: "files-editor.save" / "files-editor.open:<rel-path>" in keys.json.
-    cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "save") this.save(cx); else if (typeof c === "string" && c.startsWith("open:")) this.openCommand(c.slice(5), cx); cx.notify(); } });
+    cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "save") this.save(cx); else if (c === "refresh") this.refresh(cx); else if (typeof c === "string" && c.startsWith("open:")) this.openCommand(c.slice(5), cx); cx.notify(); } });
+  }
+
+  // A popup menu or a dialog: no tree, no watching, no commands.
+  initOverlay(p, cx) {
+    this.handle = cx.focus_handle();
+    this.handle.focus();
+    this.at = 0; this.error = null; this.text = ""; this.input = null; this.inputFocused = false; this.pending = false;
+    const d = p.dialog;
+    if (!d || d.kind === "trash") return;
+    this.text = d.kind === "rename" ? baseName(d.path) : "";
+    this.input = InputState.new({ value: this.text, placeholder: d.kind === "rename" ? "" : d.folder ? "assets" : "notes.md" });
+    if (this.text) this.input.set_selected_range({ start: 0, end: this.text.length });
+    this.input.on("change", (_e, cx) => { this.text = this.input.value(); this.error = null; cx.notify(); });
+    this.input.on("submit", (_e, cx) => this.submit(cx));
+    this.input.on("focus", (_e, cx) => { this.inputFocused = true; cx.notify(); });
+    this.input.on("blur", (_e, cx) => { this.inputFocused = false; cx.notify(); });
+    if (!checking()) { this.input.focus(); cx.timer.after(200, () => this.input?.focus()); }
   }
 
   // Keep the image cache small: newest 100 entries, oldest removed.
@@ -156,7 +220,17 @@ export default class FilesEditor extends View {
         this.watch(cwd, context, cx);
         for (const path of ["", ...this.folders]) {
           if (!this.current(context)) return;
-          await this.loadFolder(path, context);
+          try { await this.loadFolder(path, context); }
+          catch (e) {
+            if (!path) throw e;
+            // A folder that was renamed or moved to the Trash: drop it from the
+            // tree instead of failing the whole refresh. Any other failure
+            // (permissions, say) still surfaces.
+            const gone = await exec("sh", ["-c", 'test -d "$1"', "fe-dir-live", under(cwd, path)], { on })
+              .then(r => r.code !== 0).catch(() => false);
+            if (!gone) throw e;
+            this.folders.delete(path); this.entries.delete(path);
+          }
         }
         const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
         if (!this.current(context)) return;
@@ -285,6 +359,201 @@ export default class FilesEditor extends View {
     });
   }
 
+  // Right-click: the panel opens the popup; the popup copy runs the choice.
+  openMenu(menu) {
+    if (!this.root || !this.context) return;
+    openOverlay({ mod: "files-editor", kind: "popup", width: 238, height: menuHeight(menuEntries(menu)), props: { menu } });
+  }
+
+  choose(id, cx) {
+    const menu = props().menu, overlay = props().overlay;
+    closeOverlay(overlay);
+    const abs = absPath(menu.root, menu.path), name = baseName(menu.path || menu.root);
+    const targetDir = menu.dir ? menu.path : dirName(menu.path);
+    switch (id) {
+      case "open": run(`files-editor.open:${menu.path}`); break;
+      case "refresh": run("files-editor.refresh"); break;
+      case "default": this.launchDefault(abs); break;
+      case "reveal": this.reveal(menu, abs); break;
+      case "copy-rel": this.copy(cx, menu.path, "Relative path"); break;
+      case "copy-abs": this.copy(cx, abs, "Absolute path"); break;
+      case "copy-name": this.copy(cx, name, "Name"); break;
+      case "copy-body": this.copyBody(cx, abs, menu.on, menu.path); break;
+      case "new-file":
+      case "new-folder":
+        openOverlay({ mod: "files-editor", kind: "dialog", width: 360, height: 196, props: { dialog: { kind: "create", folder: id === "new-folder", dir: targetDir, root: menu.root, on: menu.on } } });
+        break;
+      case "rename":
+        openOverlay({ mod: "files-editor", kind: "dialog", width: 360, height: 196, props: { dialog: { kind: "rename", path: menu.path, root: menu.root, on: menu.on } } });
+        break;
+      case "duplicate": this.duplicate(menu, cx); break;
+      case "trash":
+        openOverlay({ mod: "files-editor", kind: "dialog", width: 380, height: 204, props: { dialog: { kind: "trash", path: menu.path, root: menu.root, on: menu.on, dir: menu.dir } } });
+        break;
+    }
+  }
+
+  copy(cx, text, what) {
+    cx.write_to_clipboard(text);
+    notify({ title: "Copied", body: `${what}: ${text.length > 100 ? `${text.slice(0, 99)}…` : text}`, timeout: 1600 });
+  }
+
+  // readTextFile stops at 1 MiB, so a larger file would copy a truncated text.
+  copyBody(cx, abs, on, path) {
+    cx.spawn(async (cx) => {
+      const info = await statInfo(abs, on).catch(() => null);
+      const text = !info || info.size > MAX_EDIT_BYTES ? null : await readTextFile(abs, { on }).catch(() => null);
+      if (text === null || text.includes("\0")) {
+        notify({ title: "Could not copy contents", body: `${path} is binary, too large or unavailable`, level: "error", timeout: 2600 });
+        return;
+      }
+      cx.write_to_clipboard(text);
+      notify({ title: "Copied contents", body: path, timeout: 1600 });
+    });
+  }
+
+  launchDefault(abs) {
+    const platform = window()?.platform;
+    const [command, args] = platform === "macos" ? ["open", [abs]] : platform === "windows" ? ["cmd", ["/c", "start", "", abs]] : ["xdg-open", [abs]];
+    exec(command, args).then(r => { if (r.code !== 0) notify({ title: "Could not open", body: abs, level: "error", timeout: 2600 }); })
+      .catch(() => notify({ title: "Could not open", body: abs, level: "error", timeout: 2600 }));
+  }
+
+  reveal(menu, abs) {
+    const platform = window()?.platform;
+    const [command, args] = platform === "macos"
+      ? ["open", menu.dir ? [abs] : ["-R", abs]]
+      : platform === "windows"
+        ? ["explorer", [menu.dir ? abs : `/select,${abs}`]]
+        : ["xdg-open", [menu.dir ? abs : (dirName(abs) || abs)]];
+    exec(command, args).then(r => { if (r.code !== 0) notify({ title: "Could not open", body: abs, level: "error", timeout: 2600 }); })
+      .catch(() => notify({ title: "Could not open", body: abs, level: "error", timeout: 2600 }));
+  }
+
+  duplicate(menu, cx) {
+    const abs = absPath(menu.root, menu.path), name = baseName(menu.path);
+    const found = /^(.*)(\.[^.]*)$/.exec(name);
+    const stem = found?.[1] ? found[1] : name, ext = found?.[1] ? found[2] : "";
+    const script = 'dir=$1; name=$2; stem=$3; ext=$4; n=1\nwhile :; do cand="$stem copy$([ "$n" -gt 1 ] && printf " %s" "$n")$ext"; [ -e "$dir/$cand" ] || break; n=$((n+1)); done\ncp -R "$dir/$name" "$dir/$cand" || exit 2\nprintf "%s" "$cand"';
+    cx.spawn(async () => {
+      const r = await exec("sh", ["-c", script, "fe-copy", dirName(abs), name, stem, ext], { on: menu.on }).catch(() => null);
+      if (r?.code !== 0) { notify({ title: "Could not duplicate", body: menu.path, level: "error", timeout: 2600 }); return; }
+      run("files-editor.refresh");
+      notify({ title: "Duplicated", body: r.stdout.trim() || menu.path, level: "success", timeout: 1800 });
+    });
+  }
+
+  validName(name) {
+    const value = String(name ?? "").trim();
+    if (!value || value === "." || value === ".." || value.includes("/") || value.includes("\\")) return null;
+    return value;
+  }
+
+  submit(cx) {
+    const d = props().dialog, overlay = props().overlay;
+    if (!d || this.pending) return;
+    if (d.kind === "trash") { this.pending = true; this.trash(d, overlay, cx); return; }
+    const name = this.validName(this.text);
+    if (!name) { this.error = "Use a name without slashes."; cx.notify(); return; }
+    if (d.kind === "rename" && name === baseName(d.path)) { closeOverlay(overlay); return; }
+    this.pending = true;
+    if (d.kind === "create") this.create(d, overlay, name, cx);
+    else if (d.kind === "rename") this.rename(d, overlay, name, cx);
+  }
+
+  create(d, overlay, name, cx) {
+    const dir = absPath(d.root, d.dir);
+    const script = 'dir=$1; name=$2; kind=$3\n[ -e "$dir/$name" ] && exit 4\nif [ "$kind" = d ]; then mkdir "$dir/$name" || exit 5; else : > "$dir/$name" || exit 5; fi';
+    cx.spawn(async (cx) => {
+      const r = await exec("sh", ["-c", script, "fe-new", dir, name, d.folder ? "d" : "f"], { on: d.on }).catch(e => ({ code: 6, stderr: String(e) }));
+      if (r.code === 4) { this.pending = false; this.error = `“${name}” already exists.`; cx.notify(); return; }
+      if (r.code !== 0) { this.pending = false; this.error = (r.stderr || "Could not create it").trim(); cx.notify(); return; }
+      closeOverlay(overlay);
+      run("files-editor.refresh");
+      notify({ title: d.folder ? "Folder created" : "File created", body: name, level: "success", timeout: 1800 });
+    });
+  }
+
+  rename(d, overlay, name, cx) {
+    const src = absPath(d.root, d.path), dst = absPath(d.root, dirName(d.path) ? `${dirName(d.path)}/${name}` : name);
+    const script = 'src=$1; dst=$2\n[ "$src" = "$dst" ] && exit 0\n[ -e "$dst" ] && exit 4\nmv "$src" "$dst" || exit 5';
+    cx.spawn(async (cx) => {
+      const r = await exec("sh", ["-c", script, "fe-rename", src, dst], { on: d.on }).catch(e => ({ code: 6, stderr: String(e) }));
+      if (r.code === 4) { this.pending = false; this.error = `“${name}” already exists.`; cx.notify(); return; }
+      if (r.code !== 0) { this.pending = false; this.error = (r.stderr || "Could not rename it").trim(); cx.notify(); return; }
+      closeOverlay(overlay);
+      run("files-editor.refresh");
+      notify({ title: "Renamed", body: name, level: "success", timeout: 1800 });
+    });
+  }
+
+  trash(d, overlay, cx) {
+    const src = absPath(d.root, d.path);
+    const script = 'src=$1\ncase "$src" in ""|/) exit 2;; esac\nname=${src##*/}\nif [ "$(uname)" = Darwin ]; then dest=$HOME/.Trash; else dest=$HOME/.local/share/Trash/files; fi\nmkdir -p "$dest" || exit 3\ncand=$dest/$name; n=1\nwhile [ -e "$cand" ]; do cand=$dest/$name.$n; n=$((n+1)); done\nmv "$src" "$cand" || exit 4';
+    cx.spawn(async (cx) => {
+      const r = await exec("sh", ["-c", script, "fe-trash", src], { on: d.on }).catch(e => ({ code: 5, stderr: String(e) }));
+      if (r.code !== 0) { this.pending = false; this.error = (r.stderr || "Could not move it to the Trash").trim(); cx.notify(); return; }
+      closeOverlay(overlay);
+      run("files-editor.refresh");
+      notify({ title: "Moved to Trash", body: d.path, level: "success", timeout: 1800 });
+    });
+  }
+
+  renderMenu(t, cx) {
+    const rows = menuEntries(props().menu), pick = rows.filter(Boolean);
+    const at = Math.min(this.at, pick.length - 1);
+    return v_flex().id("fe-menu").w_full().min_h(0).p(5).bg(t.popover)
+      .text_size(12.8).text_color(t.foreground).track_focus(this.handle)
+      .on_key_down((e, cx) => {
+        if (e.key === "down") this.at = (at + 1) % pick.length;
+        else if (e.key === "up") this.at = (at + pick.length - 1) % pick.length;
+        else if (e.key === "enter") { this.choose(pick[at].id, cx); return; }
+        else if (e.key === "escape") { closeOverlay(props().overlay); return; }
+        else return;
+        cx.notify();
+      })
+      .children(rows.map(row => row
+        ? h_flex().id(`fe-menu-${row.id}`).h(28).flex_none().px(8).gap(9).rounded(6).items_center()
+          .when(row === pick[at], el => el.bg(t.selected))
+          .hover(s => s.bg(t.hover))
+          .on_click((_e, cx) => this.choose(row.id, cx))
+          .child(svg(icon(row.icon)).size(13).flex_none().text_color(t.muted))
+          .child(div().flex_1().min_w(0).truncate().child(row.label))
+        : div().mx(7).my(4).h(1).bg(t.border)));
+  }
+
+  renderDialog(t, cx) {
+    const d = props().dialog, overlay = props().overlay;
+    const caption = d.kind === "create"
+      ? `in ${d.dir ? baseName(d.dir) : baseName(d.root)}`
+      : d.kind === "rename" ? `in ${dirName(d.path) ? baseName(dirName(d.path)) : baseName(d.root)}` : "";
+    const button = (id, text, primary, danger, action) => h_flex().id(id).h(30).px(13).items_center().rounded(8).border_1().cursor_pointer()
+      .border_color(danger ? t.blocked : primary ? t.solid : t.input)
+      .bg(danger ? t.raised : primary ? t.solid : t.raised)
+      .text_color(danger ? t.blocked : primary ? t.solid_foreground : t.foreground)
+      .text_size(12.5).font_medium().hover(s => s.opacity(0.88)).on_click(action).child(text);
+    return v_flex().id("fe-dialog").size_full().min_h(0).p(16).gap(8).bg(t.popover)
+      .text_color(t.foreground).text_size(13).track_focus(this.handle)
+      .on_key_down((e, cx) => {
+        if (e.key === "escape") { closeOverlay(overlay); cx.stop_propagation(); }
+        else if (e.key === "enter" && d.kind !== "trash") { this.submit(cx); cx.stop_propagation(); }
+      })
+      .child(h_flex().items_center()
+        .child(div().flex_1().text_size(14.5).font_semibold().child(d.kind === "create" ? (d.folder ? "New Folder" : "New File") : d.kind === "rename" ? "Rename" : "Move to Trash?"))
+        .child(div().text_size(11).text_color(t.dim).child("Esc")))
+      .when(d.kind !== "trash", el => el
+        .child(div().text_size(11.5).text_color(t.dim).child(caption))
+        .child(Input.new(this.input).h(34).px(10).rounded(9).border_1()
+          .border_color(this.inputFocused ? t.accent : t.input).bg(t.background).text_size(12.8).text_color(t.foreground))
+        .child(div().h(14).text_size(11).text_color(t.blocked).child(this.error ?? "")))
+      .when(d.kind === "trash", el => el.child(v_flex().flex_1().min_h(0).gap(8)
+        .child(div().text_size(12.5).text_color(t.foreground).child(d.path))
+        .child(div().text_size(12).line_height("18px").text_color(t.muted).child("It goes to the Trash, so you can put it back. Folders go with everything inside them."))))
+      .child(h_flex().pt(4).gap(8).justify_end()
+        .child(button("fe-cancel", "Cancel", false, false, () => closeOverlay(overlay)))
+        .child(button("fe-ok", d.kind === "trash" ? "Move to Trash" : d.kind === "create" ? "Create" : "Rename", d.kind !== "trash", d.kind === "trash", () => this.submit(cx))));
+  }
+
   rows(prefix, depth, out, t) {
     if (out.length >= TOTAL || depth > 40) return out;
     for (const entry of this.entries.get(prefix) ?? []) {
@@ -292,6 +561,7 @@ export default class FilesEditor extends View {
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[under(this.root, path)];
       out.push(h_flex().id(`fe-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openMenu({ root: this.root, on: this.on, path, dir: entry.dir }); })
         .child(entry.dir ? svg(`mods/files-editor/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(svg(`mods/files-editor/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
         .child(div().flex_1().min_w(0).truncate().child(entry.name))
@@ -302,6 +572,9 @@ export default class FilesEditor extends View {
   }
 
   render(cx) {
+    const p = props();
+    if (p?.menu) return this.renderMenu(theme(), cx);
+    if (p?.dialog) return this.renderDialog(theme(), cx);
     if (key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     const t = theme();
@@ -339,6 +612,7 @@ export default class FilesEditor extends View {
       .when(Boolean(this.file) && !this.readonly, el => el.child(saveCtl));
 
     const treeBody = v_flex().id("fe-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6)
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openMenu({ root: this.root, on: this.on, path: "", dir: true }); })
       .children(this.rows("", 0, [], t))
       .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
       .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")));
@@ -365,5 +639,6 @@ export default class FilesEditor extends View {
 
   async close() {
     try { this.code?.release(); } catch { }
+    try { this.input?.release(); } catch { }
   }
 }
