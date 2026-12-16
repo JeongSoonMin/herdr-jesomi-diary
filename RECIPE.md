@@ -1,6 +1,6 @@
 # Jesomi Pastel Diary
 
-A cozy pastel diary-card Herdr layout featuring Jesomi (a fluffy white Maltipoo puppy with light-brown drooping ears and pastel blue bow tie) on dot-grid corner-sticker wallpaper, rounded floating diary cards in the sidebar, pill tabs, live companion art, and automatic dark/light themes.
+A cozy pastel diary for Herdr: Jesomi (a fluffy white Maltipoo puppy with light-brown drooping ears and a pastel blue bow tie) sits on dot-grid stationery wallpaper, the sidebar holds rounded floating diary cards, and pill tabs, live companion art and automatic dark/light themes keep the workspace feeling like a quiet notebook.
 
 ![Jesomi Pastel Diary](preview.png)
 
