@@ -589,7 +589,13 @@ export default class FilesEditor extends View {
       const r = isWinLocal(d.on)
         ? await exec("powershell", ["-NoProfile", "-Command", ps], { timeout: 30_000 }).catch(e => ({ code: 6, stderr: String(e) }))
         : await exec("sh", ["-c", script, "fe-trash", src], { on: d.on }).catch(e => ({ code: 5, stderr: String(e) }));
-      if (r.code !== 0) { this.pending = false; this.error = (r.stderr || "Could not move it to the Trash").trim(); cx.notify(); return; }
+      if (r.code !== 0) {
+        this.pending = false;
+        this.error = (r.stderr || "Could not move it to the Trash").trim();
+        notify({ title: "Could not move to Trash", body: this.error, level: "error", timeout: 4000 });
+        cx.notify();
+        return;
+      }
       closeOverlay(overlay);
       run("files-editor.refresh");
       notify({ title: "Moved to Trash", body: d.path, level: "success", timeout: 1800 });
@@ -643,9 +649,11 @@ export default class FilesEditor extends View {
         .child(Input.new(this.input).h(34).px(10).rounded(9).border_1()
           .border_color(this.inputFocused ? t.accent : t.input).bg(t.background).text_size(12.8).text_color(t.foreground))
         .child(div().h(14).text_size(11).text_color(t.blocked).child(this.error ?? "")))
-      .when(d.kind === "trash", el => el.child(v_flex().flex_1().min_h(0).gap(8)
-        .child(div().text_size(12.5).text_color(t.foreground).child(d.path))
-        .child(div().text_size(12).line_height("18px").text_color(t.muted).child("It goes to the Trash, so you can put it back. Folders go with everything inside them."))))
+      .when(d.kind === "trash", el => el
+        .child(v_flex().flex_1().min_h(0).gap(8)
+          .child(div().text_size(12.5).text_color(t.foreground).child(d.path))
+          .child(div().text_size(12).line_height("18px").text_color(t.muted).child("It goes to the Trash, so you can put it back. Folders go with everything inside them.")))
+        .child(div().h(14).text_size(11).text_color(t.blocked).child(this.error ?? "")))
       .child(h_flex().pt(4).gap(8).justify_end()
         .child(button("fe-cancel", "Cancel", false, false, () => closeOverlay(overlay)))
         .child(button("fe-ok", d.kind === "trash" ? "Move to Trash" : d.kind === "create" ? "Create" : "Rename", d.kind !== "trash", d.kind === "trash", () => this.submit(cx))));
