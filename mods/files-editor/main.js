@@ -26,7 +26,9 @@ const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`
 
 // Windows has no POSIX shell, so local operations get native implementations below.
 // `on` marks files on another machine — there the sh/exec paths stay the only option.
-const isWinLocal = (on) => !on && window()?.platform === "windows";
+// WSL is the exception: the app is Windows, but Herdr runs exec in the distro, so the
+// sh paths work there — and the native fs below cannot resolve the distro's Linux paths.
+const isWinLocal = (on) => !on && window()?.platform === "windows" && !settings()?.wsl;
 
 // cp -R equivalent for the Windows-local duplicate path: the runtime fs surface has no
 // copy or rename API, so directories are rebuilt recursively from their entries.
@@ -471,16 +473,18 @@ export default class FilesEditor extends View {
 
   launchDefault(abs) {
     const platform = window()?.platform;
-    const [command, args] = platform === "macos" ? ["open", [abs]] : platform === "windows" ? ["cmd", ["/c", "start", "", abs]] : ["xdg-open", [abs]];
+    const windows = platform === "windows" && !settings()?.wsl; // WSL opens through the distro's xdg-open
+    const [command, args] = platform === "macos" ? ["open", [abs]] : windows ? ["cmd", ["/c", "start", "", abs]] : ["xdg-open", [abs]];
     exec(command, args).then(r => { if (r.code !== 0) notify({ title: "Could not open", body: abs, level: "error", timeout: 2600 }); })
       .catch(() => notify({ title: "Could not open", body: abs, level: "error", timeout: 2600 }));
   }
 
   reveal(menu, abs) {
     const platform = window()?.platform;
+    const windows = platform === "windows" && !settings()?.wsl;
     const [command, args] = platform === "macos"
       ? ["open", menu.dir ? [abs] : ["-R", abs]]
-      : platform === "windows"
+      : windows
         ? ["explorer", [menu.dir ? abs : `/select,${abs}`]]
         : ["xdg-open", [menu.dir ? abs : (dirName(abs) || abs)]];
     exec(command, args).then(r => { if (r.code !== 0) notify({ title: "Could not open", body: abs, level: "error", timeout: 2600 }); })
