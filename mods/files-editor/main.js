@@ -656,7 +656,7 @@ export default class FilesEditor extends View {
         .child(div().h(14).text_size(11).text_color(t.blocked).child(this.error ?? "")))
       .child(h_flex().pt(4).gap(8).justify_end()
         .child(button("fe-cancel", "Cancel", false, false, () => closeOverlay(overlay)))
-        .child(button("fe-ok", d.kind === "trash" ? "Move to Trash" : d.kind === "create" ? "Create" : "Rename", d.kind !== "trash", d.kind === "trash", () => this.submit(cx))));
+        .child(button("fe-ok", d.kind === "trash" ? "Move to Trash" : d.kind === "create" ? "Create" : "Rename", d.kind !== "trash", d.kind === "trash", (_e, cx) => this.submit(cx))));
   }
 
   rows(prefix, depth, out, t) {
