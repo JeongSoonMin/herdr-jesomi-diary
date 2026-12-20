@@ -315,7 +315,7 @@ export default class JesomiTabs extends View {
       .child(h_flex().h_full().flex_none().items_center().gap(6)
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
-        .when(panelIcons && enabled.includes("commands"), el => el.child(panelButton("commands", "Commands", "mods/agent-cmdlog/icons/terminal.svg")))
+        .when(panelIcons && enabled.includes("commands"), el => el.child(panelButton("commands", "Commands", "mods/jesomi-tabs/icons/terminal.svg")))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 10).gap(compact ? 4 : 6).flex_none()
           .child(button("minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), !windows, captionSize))
           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), !windows, captionSize))

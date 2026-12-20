@@ -41,7 +41,7 @@ Switch between your layouts anytime with `Cmd+Shift+L` (macOS) or `Ctrl+Shift+L`
   - **Terminal opacity** (`65%` / `78%` / `87%` / `95%` / `100%`) synced with translucent `jesomi-pane` headers.
   - **Panel opacity** (`Dark 55%/75%/88%`, `Light 75%/88%`, `Solid`) adjusting all diary cards, sidebar, and right panel together.
 - **Jesomi Buddy Companion (`mods/jesomi-buddy`):** Reacts live to `agents()` status (`working` stroll, `done` waving, `blocked` confused `?`, `idle` bow-tie ready pose—hover edit icon, right-click, or use `Rename Jesomi companion` in the palette to rename your companion).
-- **Pill Tabs & Clean Panes (`mods/jesomi-tabs`, `mods/jesomi-pane`):** Floating rounded pill tabs, `Files` / `Changes` toolbar pills, and rounded git branch badges.
+- **Pill Tabs & Clean Panes (`mods/jesomi-tabs`, `mods/jesomi-pane`):** Floating rounded pill tabs, `Files` / `Changes` / `Commands` toolbar pills, and rounded git branch badges.
 
 > **Light mode tip:** While terminal and UI colors switch automatically with your OS appearance, wallpaper images and translucent panel tints are chosen via layout options. In Light mode, open **Settings → Look** and set **Wallpaper** to **Day** and **Panel opacity** to **Light** (or choose **Solid** for fully automatic dark/light colors).
 
