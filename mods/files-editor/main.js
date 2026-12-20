@@ -74,7 +74,10 @@ async function statInfo(path, on) {
   } else {
     const r = await exec("sh", ["-c", 'stat -f "%m %z" "$1" 2>/dev/null || stat -c "%Y %s" "$1" 2>/dev/null', "fe-stat", path], { on });
     if (r.code !== 0) return null;
-    text = r.stdout.trim();
+    // GNU stat rejects `-f "%m %z"` (it means --file-system) and prints a filesystem
+    // block before the `|| stat -c` fallback line, so keep only the "<epoch> <size>"
+    // line — the last one — instead of the whole stdout.
+    text = (r.stdout ?? "").split("\n").map(s => s.trim()).filter(s => /^\d+\s+\d+$/.test(s)).pop() ?? "";
   }
   const parts = text.split(/\s+/);
   if (parts.length < 2) return null;
@@ -153,9 +156,11 @@ export default class FilesEditor extends View {
     this.saved = new Map();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.box = null; // the image pane's measured size
+    // Under `herdr-app check` nothing else may start: no refresh (which would exec
+    // git), no polling timer — the scheduler warns about stranded timer tasks.
+    if (checking()) return;
     this.refresh(cx);
     cx.timer.every(500, cx => this.refreshIfDue(cx));
-    if (checking()) return;
     this.pruneCache();
     // Keys: "files-editor.save" / "files-editor.open:<rel-path>" in keys.json.
     cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); if (c === "save") this.save(cx); else if (c === "refresh") this.refresh(cx); else if (typeof c === "string" && c.startsWith("open:")) this.openCommand(c.slice(5), cx); cx.notify(); } });
@@ -178,18 +183,22 @@ export default class FilesEditor extends View {
     if (!checking()) { this.input.focus(); cx.timer.after(200, () => this.input?.focus()); }
   }
 
-  // Keep the image cache small: at most 100 entries, evicting in directory order. The
-  // old sh version kept the newest by mtime; without a stat API there is no portable
-  // way to read mtimes, and eviction order only decides when a cached copy has to be
-  // remade — correctness never depends on it (runs once at init, guarded by checking()).
+  // Keep the image cache small: at most 100 entries, evicting the oldest by mtime.
+  // The cache is always local (appHome()), so fs.stat is available — the old readdir
+  // order was filesystem hash order, which could evict recently made copies first.
+  // Runs once at init, guarded by checking().
   async pruneCache() {
     try {
       const dir = `${appHome()}/${CACHE_DIR}`;
       if (!(await fs.exists(dir).catch(() => false))) return;
       const names = await fs.readdir(dir);
-      for (const stale of names.slice(100)) {
-        await fs.unlink(`${dir}/${stale}`).catch(() => {});
-      }
+      if (names.length <= 100) return;
+      const entries = await Promise.all(names.map(async name => {
+        try { return { name, mtime: (await fs.stat(`${dir}/${name}`)).mtimeMs }; }
+        catch { return { name, mtime: 0 }; }
+      }));
+      entries.sort((a, b) => b.mtime - a.mtime);
+      for (const stale of entries.slice(100)) await fs.unlink(`${dir}/${stale.name}`).catch(() => {});
     } catch { }
   }
 
@@ -330,9 +339,9 @@ export default class FilesEditor extends View {
   // "files-editor.open:<rel-path>" — show a file, expanding its parents in the tree.
   openCommand(rel, cx) {
     const path = String(rel ?? "").replace(/^\.\//, "");
-    if (!path || !this.context || path.startsWith("/") || path.split("/").includes("..")) return;
+    if (!path || !this.context || path.startsWith("/") || path.split(/[/\\]/).includes("..")) return;
     let parent = "";
-    for (const part of path.split("/").slice(0, -1)) { parent = parent ? `${parent}/${part}` : part; this.folders.add(parent); }
+    for (const part of path.split(/[/\\]/).slice(0, -1)) { parent = parent ? `${parent}/${part}` : part; this.folders.add(parent); }
     this.show(path, cx);
   }
 
@@ -354,8 +363,13 @@ export default class FilesEditor extends View {
   async showImage(path, ext, on, context) {
     const abs = under(this.root, path);
     if (on) { this.fileError = "Image preview works for files on this computer only"; return; }
+    // Under WSL the app runs on Windows and the paths are the distro's: the native fs
+    // (and sips, which would run inside the distro without sips installed) cannot read
+    // them, so say so instead of failing with a format-shaped error.
+    if (window()?.platform === "windows" && settings()?.wsl) { this.fileError = "Image preview is not available for WSL files"; return; }
     const info = await statInfo(abs).catch(() => null);
     if (!info || !Number.isFinite(info.size)) { this.fileError = "This file is no longer available"; return; }
+    if (info.size > 100 * 1024 * 1024) { this.fileError = "Image is larger than 100 MB — not previewed"; return; }
     let w = 0, h = 0, bytes = null;
     if (ext === "svg") {
       const text = await readTextFile(abs).catch(() => null);
@@ -374,11 +388,11 @@ export default class FilesEditor extends View {
         w = Number(pw[1]); h = Number(ph[1]);
       }
     }
+    if (this.file !== path || !this.current(context)) return;
     // image() resolves against the app folder, so cache a copy there, keyed by path+mtime+size.
     const name = `${hash(`${abs}|${info.mtime}|${info.size}`)}.${ext === "jpeg" ? "jpg" : ext}`;
     await fs.mkdir(`${appHome()}/${CACHE_DIR}`, { recursive: true });
     await fs.writeFile(`${appHome()}/${CACHE_DIR}/${name}`, bytes ?? (await fs.readFile(abs))); // reuse the header-read bytes when we have them
-    if (this.file !== path || !this.current(context)) return;
     this.img = { rel: `${CACHE_DIR}/${name}`, w: w || 300, h: h || 200, bytes: info.size };
   }
 
@@ -394,15 +408,22 @@ export default class FilesEditor extends View {
       large = !info || info.size > MAX_EDIT_BYTES;
       if (large && value.length > 400000) value = value.slice(0, 400000) + "\n… (file truncated — read-only preview)";
     }
-    this.readonly = large;
+    // writeTextFile writes on this computer only, so a remote file opens read-only:
+    // saving it would otherwise write the same path locally — usually failing with a
+    // misleading "changed on disk" error, or clobbering an unrelated local file.
+    this.readonly = large || Boolean(on);
     const t = theme();
     this.original = text;
-    this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: large, value, syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
-    if (!large) this.code.on("change", (_e, cx) => { this.dirty = true; this.status = null; cx.notify(); });
+    this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: this.readonly, value, syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
+    if (!this.readonly) this.code.on("change", (_e, cx) => { this.dirty = true; this.status = null; cx.notify(); });
   }
 
   save(cx) {
-    if (!this.code || !this.file || this.readonly) return;
+    if (!this.code || !this.file) return;
+    if (this.readonly) {
+      if (this.on && !this.dirty) notify({ title: "Remote file is read-only", body: `${this.file} lives on another machine. Saving would write to this computer's copy of the path, so the editor keeps remote files read-only.`, level: "info", timeout: 3200 });
+      return;
+    }
     const text = this.code.value(), abs = under(this.root, this.file), file = this.file, expected = this.original;
     cx.spawn(async (cx) => {
       try {
@@ -410,10 +431,11 @@ export default class FilesEditor extends View {
         if (this.file !== file) return;
         this.original = text; this.dirty = false;
         this.status = { level: "ok", text: "Saved" };
-      } catch {
+      } catch (err) {
         if (this.file !== file) return;
-        this.status = { level: "error", text: "Save failed — changed on disk" };
-        notify({ title: "Could not save", body: `${file} changed on disk since it was opened. Reopen the file to reload it, then save again.`, level: "error" });
+        const reason = String(err?.message ?? err ?? "unknown error");
+        this.status = { level: "error", text: `Save failed — ${reason}` };
+        notify({ title: "Could not save", body: `${file}: ${reason}`, level: "error", timeout: 3200 });
       } finally { cx.notify(); }
     });
   }
@@ -487,7 +509,10 @@ export default class FilesEditor extends View {
       : windows
         ? ["explorer", [menu.dir ? abs : `/select,${abs}`]]
         : ["xdg-open", [menu.dir ? abs : (dirName(abs) || abs)]];
-    exec(command, args).then(r => { if (r.code !== 0) notify({ title: "Could not open", body: abs, level: "error", timeout: 2600 }); })
+    // explorer.exe exits non-zero even when it opened the folder successfully, so on
+    // Windows only a failed start (exec rejecting) is reported — not the exit code.
+    const trustCode = !windows;
+    exec(command, args).then(r => { if (trustCode && r.code !== 0) notify({ title: "Could not open", body: abs, level: "error", timeout: 2600 }); })
       .catch(() => notify({ title: "Could not open", body: abs, level: "error", timeout: 2600 }));
   }
 
@@ -585,7 +610,11 @@ export default class FilesEditor extends View {
 
   trash(d, overlay, cx) {
     const src = absPath(d.root, d.path);
-    const script = 'src=$1\ncase "$src" in ""|/) exit 2;; esac\nname=${src##*/}\nif [ "$(uname)" = Darwin ]; then dest=$HOME/.Trash; else dest=$HOME/.local/share/Trash/files; fi\nmkdir -p "$dest" || exit 3\ncand=$dest/$name; n=1\nwhile [ -e "$cand" ]; do cand=$dest/$name.$n; n=$((n+1)); done\nmv "$src" "$cand" || exit 4';
+    // Linux gets a freedesktop .trashinfo beside the move so file managers can put the
+    // item back (the dialog promises that). Path is the raw absolute path — readers
+    // percent-decode it, and plain paths survive untouched; only literal "%" sequences
+    // in names are at risk, which is the trade for having restorability at all.
+    const script = 'src=$1\ncase "$src" in ""|/) exit 2;; esac\nname=${src##*/}\ndarwin=no\nif [ "$(uname)" = Darwin ]; then dest=$HOME/.Trash; darwin=yes; else dest=$HOME/.local/share/Trash/files; fi\nmkdir -p "$dest" || exit 3\ncand=$dest/$name; n=1\nwhile [ -e "$cand" ]; do cand=$dest/$name.$n; n=$((n+1)); done\nmv "$src" "$cand" || exit 4\nif [ "$darwin" = no ]; then\n  idir=$HOME/.local/share/Trash/info\n  mkdir -p "$idir" || exit 0\n  ibase=$(basename "$cand")\n  i=$idir/$ibase.trashinfo; m=1\n  while [ -e "$i" ]; do i=$idir/$ibase.$m.trashinfo; m=$((m+1)); done\n  printf \'[Trash Info]\\nPath=%s\\nDeletionDate=%s\\n\' "$src" "$(date +%Y-%m-%dT%H:%M:%S)" > "$i" || exit 0\nfi';
     cx.spawn(async (cx) => {
       // The Recycle Bin via the VisualBasic shell helper is Windows' real "Move to
       // Trash"; OnlyErrorDialogs keeps a non-interactive exec from ever popping UI.
@@ -689,8 +718,11 @@ export default class FilesEditor extends View {
     const t = theme();
     const font = this.code ? settings() : null;
     const bare = props()?.bare === true;
-    // Contain-fit the image inside the pane, never upscaled.
-    const box = this.box ?? { width: 340, height: 480 };
+    // Contain-fit the image inside the pane, never upscaled. on_size_change reports
+    // window pixels (AGENTS.md), so divide by zoom to compare against the logical px
+    // the image is laid out in — otherwise a zoomed window overflows the pane.
+    const zoom = Math.max(0.5, settings()?.zoom ?? 1);
+    const box = this.box ? { width: this.box.width / zoom, height: this.box.height / zoom } : { width: 340, height: 480 };
     const maxW = Math.max(60, box.width - 28), maxH = Math.max(60, box.height - 52);
     const scale = this.img ? Math.min(maxW / this.img.w, maxH / this.img.h, 1) : 1;
     const fitW = Math.max(1, Math.round((this.img?.w ?? 1) * scale));

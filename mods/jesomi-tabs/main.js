@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { Button, h_flex, Scrollbar, ScrollHandle } from "gpui-base";
-import { spaces, panes, checking, run, openOverlay, theme, window, shared, setShared, layout, settings } from "herdr";
+import { spaces, panes, checking, run, openOverlay, theme, window, shared, setShared, layout, settings, nextCommand } from "herdr";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
 
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
@@ -50,10 +50,18 @@ function savedPanels() {
 }
 
 export default class JesomiTabs extends View {
-  init(_props, _cx) {
+  init(_props, cx) {
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
+    if (!checking()) cx.spawn(async (cx) => { for (;;) { this.togglePanel(await nextCommand(), cx); cx.notify(); } });
+  }
+
+  togglePanel(id, cx) {
+    const root = layout(), panel = findNode(root, "panel"), body = findNode(root, "panel-body");
+    if (!panel || !body?.children?.some((c) => c.id === id)) return;
+    const space = spaces().find(p => p.active);
+    this.choosePanel(space, !panel.hidden && body.active === id ? null : id, cx);
   }
 
   savePanel(space, value) {
@@ -162,7 +170,7 @@ export default class JesomiTabs extends View {
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
 
-    const enabled = shared("workspace.panels") ?? ["files", "changes"];
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "commands"];
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
@@ -172,8 +180,8 @@ export default class JesomiTabs extends View {
     const right = compact ? 4 : 10;
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const tabRoom = rowWidth - left - right - restore - captionWidth - 34;
-    const panelWidths = (enabled.includes("files") ? 72 : 0) + (enabled.includes("changes") ? 94 : 0);
-    const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes").length * 36;
+    const panelWidths = (enabled.includes("files") ? 72 : 0) + (enabled.includes("changes") ? 94 : 0) + (enabled.includes("commands") ? 96 : 0);
+    const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes" || panel === "commands").length * 36;
     const panelLabels = tabRoom >= 110 + panelWidths;
     const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;
     const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);
@@ -307,6 +315,7 @@ export default class JesomiTabs extends View {
       .child(h_flex().h_full().flex_none().items_center().gap(6)
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+        .when(panelIcons && enabled.includes("commands"), el => el.child(panelButton("commands", "Commands", "mods/agent-cmdlog/icons/terminal.svg")))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 10).gap(compact ? 4 : 6).flex_none()
           .child(button("minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), !windows, captionSize))
           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), !windows, captionSize))

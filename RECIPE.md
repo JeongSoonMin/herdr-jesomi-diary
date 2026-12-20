@@ -23,21 +23,21 @@ A cozy pastel diary for Herdr: Jesomi (a fluffy white Maltipoo puppy with light-
 - **Jesomi Buddy states:** Reads `agents()` live in priority order:
   - `blocked` → `art/confused.png` (`"Needs your help!"`, pulsing `blocked` dot); clicking runs `agent.focus` on the first blocked agent.
   - `done` → `art/wave.png` (`"All done! ✨"`, `done` dot); clicking focuses the first done agent.
-  - `working` → `art/wand.png` (`"Casting code magic... ✨"`, pulsing `working` dot); clicking focuses the first working agent.
+  - `working` → `art/walk.png` (`"Casting code magic... ✨"`, pulsing `working` dot); clicking focuses the first working agent.
   - `idle` → `art/bowtie.png` (`"Ready to help 🎀"` / `"You've got this! 🐾"` / `"Snack break soon? ✨"`); clicking cycles lines.
-- **Custom companion name:** Hovering the card reveals a pencil icon (`mods/workspace-chrome/square-pen.svg`), right-clicking the card or rail avatar, or running `Rename Jesomi companion` in the Command Palette (`mod.open` for `jesomi-buddy`) opens a `320×184` rename dialog (`InputState` + `Save` / `Cancel`, `Esc` to close). Leaving it blank resets to `"Jesomi"`; the custom name persists via `shared("jesomi.name")` / `setShared("jesomi.name", ...)`.
+- **Custom companion name:** Hovering the card reveals a pencil icon (the mod's own vendored `mods/jesomi-buddy/art/square-pen.svg`), right-clicking the card or rail avatar, or running `Rename Jesomi companion` in the Command Palette (`mod.open` for `jesomi-buddy`) opens a `320×184` rename dialog (`InputState` + `Save` / `Cancel`, `Esc` to close). Leaving it blank resets to `"Jesomi"`; the custom name persists via `shared("jesomi.name")` / `setShared("jesomi.name", ...)`.
 - **Settings → Look options:**
   - `Wallpaper`: switches `root.background` between `Night · Cocoa Diary` (`jesomi-diary-dark.png`), `Day · Cream Diary` (`jesomi-diary-light.png`), and `Solid · Theme Color` (`"chrome"`).
   - `Terminal opacity`: `65%`, `78%`, `87%`, `95%`, `100%` (patches `root.terminal_opacity` and syncs `jesomi-pane` header alpha via `layoutOptions().terminal_opacity`).
-  - `Panel opacity`: `Dark · 55%`, `Dark · 75%`, `Dark · 88%`, `Light · 75%`, `Light · 88%`, `100% · Solid Theme` (patches `sidebar`, `spaces`, `agents`, `jesomi-buddy`, and `panel` backgrounds together).
+  - `Panel opacity`: `55%`, `75%`, `88%`, `100% · Solid Theme` — one setting for both appearances (patches `sidebar`, `spaces`, `agents`, `jesomi-buddy`, and `panel` backgrounds together; the alpha comes from the theme's `chrome_55/75/88`, `panel_55/75/88` and `surface_55/75/88` tokens).
   - `Pane gaps`, `Sidebar button`, `Space marks`, `Helpers`: adjust spacing and `sheet-side` behavior.
 
 ## Built from
 
 - **Layout:** `layouts/jesomi-diary.json` (`root` row → `sidebar` column + `work` column; `titlebar: "none"`, `traffic_lights: [12, 16]`, `terminal_padding: [8, 16]`, `terminal_line_height: 1.15`).
-- **Themes:** `themes/jesomi-diary-dark.json` and `themes/jesomi-diary-light.json` (all 6-digit `#rrggbb` tokens).
+- **Themes:** `themes/jesomi-diary-dark.json` and `themes/jesomi-diary-light.json` — base tokens are 6-digit `#rrggbb`; the translucent `chrome_55/75/88`, `panel_55/75/88` and `surface_55/75/88` variants are 8-digit `#rrggbbaa` (the app accepts both; a fresh build must keep the alpha variants exactly as shipped or the layout's background references break).
 - **Custom mods:**
-  - `mods/jesomi-buddy/` (`mod.json`, `main.js`, `art/{wand,wave,confused,sleep,bowtie}.png`) using `agents`, `layout`, `props`, `run`, `theme`.
+  - `mods/jesomi-buddy/` (`mod.json`, `main.js`, `art/{sleep,bowtie,muffler,walk,wave,confused}.png` + vendored `art/square-pen.svg`) using `agents`, `layout`, `props`, `run`, `theme`.
   - `mods/jesomi-tree/` (`mod.json`, `main.js`) — sidebar space→tab→pane tree with an auto-expand on/off switch; uses `spaces`, `panes`, `run`, `openOverlay`, `theme`, `layout`, `shared`, `setShared`, `layoutOptions`, `checking`. Reuses the shipped `space.colors` store and the sheet-side space menu / tab menu overlays.
   - `mods/jesomi-tabs/` (`mod.json`, `main.js`, `sidebar.js`) using `spaces`, `panes`, `checking`, `run`, `openOverlay`, `theme`, `window`, `shared`, `setShared`, `layout`, `settings`.
   - `mods/jesomi-pane/` (`mod.json`, `main.js`) using `panes`, `props`, `run`, `theme`, `home`, `layoutOptions`.
@@ -48,11 +48,11 @@ A cozy pastel diary for Herdr: Jesomi (a fluffy white Maltipoo puppy with light-
 ## Watch out
 
 - Every node ID referenced in `options.panel_opacity.set` (`sidebar`, `spaces`, `agents`, `jesomi-buddy`, `panel`) must exist in `layouts/jesomi-diary.json` (unknown node IDs cause Herdr layout validation errors).
-- `themes/*.json` must keep strict 6-digit `#rrggbb` hex values (alpha belongs on layout node backgrounds or mod styles via `withAlpha`).
+- Theme hex: base tokens stay strict 6-digit `#rrggbb`; only the `chrome_55/75/88`, `panel_55/75/88` and `surface_55/75/88` translucent variants carry 8-digit alpha (the app accepts both forms — stripping the alpha breaks the layout's background references). Mod styles normalize 7- and 9-character hex strings through `withAlpha`.
 - `jesomi-tabs` uses `layout.select` / `layout.show` / `layout.hide` on node IDs `panel` and `panel-body`, and `sidebar.js` toggles `sidebar` and `sheet-left-margin`—keep those IDs intact.
 
 ## Done when
 
-- `herdr-app check ~/.config/herdr-app/mods/jesomi-buddy`, `jesomi-tabs`, `jesomi-pane`, and `files-editor` all exit `0`.
+- `herdr-app check ~/.config/herdr-app/mods/jesomi-buddy`, `jesomi-tabs`, `jesomi-pane`, `jesomi-tree`, and `files-editor` all exit `0`.
 - `herdr-app do layout.switch '{"name":"jesomi-diary"}'` switches cleanly and `herdr-app status` reports `"layout": "jesomi-diary"` with `"errors": []`.
 - Changing `Wallpaper`, `Terminal opacity`, and `Panel opacity` in Settings → Look updates the diary backdrop and card translucency immediately without `layout.error`.
