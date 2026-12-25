@@ -49,6 +49,16 @@ function savedPanels() {
   return {};
 }
 
+// "graph" / "commands" pills are keyed on the mod the block hosts, not its id:
+// modman places a freshly mounted block as #agent-cmdlog / #git-graph unless a
+// template from another layout says otherwise, so resolve the live block by
+// content.mod. Other panel ids (files, changes) pass through unchanged.
+const PANEL_MODS = { graph: "git-graph", commands: "agent-cmdlog" };
+function panelBlockId(body, id) {
+  const mod = PANEL_MODS[id];
+  return mod ? body?.children?.find(child => child.content?.mod === mod)?.id ?? null : id;
+}
+
 export default class JesomiTabs extends View {
   init(_props, cx) {
     this.pressed = null;
@@ -59,7 +69,8 @@ export default class JesomiTabs extends View {
 
   togglePanel(id, cx) {
     const root = layout(), panel = findNode(root, "panel"), body = findNode(root, "panel-body");
-    if (!panel || !body?.children?.some((c) => c.id === id)) return;
+    id = panelBlockId(body, id);
+    if (!id || !panel || !body?.children?.some((c) => c.id === id)) return;
     const space = spaces().find(p => p.active);
     this.choosePanel(space, !panel.hidden && body.active === id ? null : id, cx);
   }
@@ -172,11 +183,14 @@ export default class JesomiTabs extends View {
     }
 
     // "graph" / "commands" ride on blocks other mods mount (git-graph / agent-cmdlog):
-    // offer them only when the live layout actually has the block, so the pills
-    // don't appear on machines that never installed those mods.
-    const mounted = new Set((body?.children ?? []).map(child => child.id));
+    // offer them only when the live layout actually has such a block, so the pills
+    // don't appear on machines that never installed those mods. The block's id is
+    // whatever the layout uses, so enable the id resolved by the mod it hosts.
+    const graphId = panelBlockId(body, "graph");
+    const commandsId = panelBlockId(body, "commands");
     const enabled = [...(shared("workspace.panels") ?? ["files", "changes"])];
-    for (const id of ["graph", "commands"]) if (mounted.has(id) && !enabled.includes(id)) enabled.push(id);
+    if (graphId && !enabled.includes(graphId)) enabled.push(graphId);
+    if (commandsId && !enabled.includes(commandsId)) enabled.push(commandsId);
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
@@ -186,8 +200,8 @@ export default class JesomiTabs extends View {
     const right = compact ? 4 : 10;
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const tabRoom = rowWidth - left - right - restore - captionWidth - 34;
-    const panelWidths = (enabled.includes("files") ? 72 : 0) + (enabled.includes("changes") ? 94 : 0) + (enabled.includes("commands") ? 96 : 0);
-    const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes" || panel === "commands").length * 36;
+    const panelWidths = (enabled.includes("files") ? 72 : 0) + (enabled.includes("changes") ? 94 : 0) + (commandsId ? 96 : 0);
+    const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes" || panel === commandsId).length * 36;
     const panelLabels = tabRoom >= 110 + panelWidths;
     const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;
     const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);
@@ -320,7 +334,7 @@ export default class JesomiTabs extends View {
       .child(h_flex().h_full().flex_none().items_center().gap(6)
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
-        .when(panelIcons && enabled.includes("commands"), el => el.child(panelButton("commands", "Commands", "mods/jesomi-tabs/icons/terminal.svg")))
+        .when(panelIcons && commandsId, el => el.child(panelButton(commandsId, "Commands", "mods/jesomi-tabs/icons/terminal.svg")))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 10).gap(compact ? 4 : 6).flex_none()
           .child(button("minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), !windows, captionSize))
           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), !windows, captionSize))
