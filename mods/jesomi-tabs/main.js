@@ -154,6 +154,7 @@ export default class JesomiTabs extends View {
     const selected = shown[active]?.id;
     const allPanes = panes();
     const root = layout(), sidebar = findNode(root, SIDEBAR.id), w = window();
+    const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
     rememberWidth(root, sidebar);
     this.syncSidebar(sidebar);
 
@@ -170,7 +171,12 @@ export default class JesomiTabs extends View {
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
 
-    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "commands"];
+    // "graph" / "commands" ride on blocks other mods mount (git-graph / agent-cmdlog):
+    // offer them only when the live layout actually has the block, so the pills
+    // don't appear on machines that never installed those mods.
+    const mounted = new Set((body?.children ?? []).map(child => child.id));
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"])];
+    for (const id of ["graph", "commands"]) if (mounted.has(id) && !enabled.includes(id)) enabled.push(id);
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
@@ -253,7 +259,6 @@ export default class JesomiTabs extends View {
         .child(tab);
     };
 
-    const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
     this.syncPanel(space, panel, body, enabled, cx);
 
     const panelButton = (id, label, icon) => {
