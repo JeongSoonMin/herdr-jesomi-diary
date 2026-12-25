@@ -51,7 +51,18 @@ export default class JesomiBuddy extends View {
   init(_props, cx) {
     this.pet = 0;
     this.hovered = false;
+    this.frame = 0;
+    this.frameCount = 1;
+    this.clickIndex = 0;
+    this.queueKey = "";
     const p = props();
+    if (!p?.rename && !p?.overlay && !checking()) {
+      // Advance the frame only while the current mood actually animates;
+      // render() records how many frames it has in this.frameCount.
+      cx.timer.every(450, cx => {
+        if (this.frameCount > 1) { this.frame++; cx.notify(); }
+      });
+    }
     if (p?.rename || p?.overlay) {
       this.text = buddyName();
       this.input = InputState.new({ value: this.text, placeholder: DEFAULT_NAME });
@@ -107,7 +118,7 @@ export default class JesomiBuddy extends View {
     const blocked = list.filter((a) => a.status === "blocked");
     if (blocked.length > 0) {
       return {
-        sprite: "mods/jesomi-buddy/art/confused.png",
+        frames: ["mods/jesomi-buddy/art/confused.png", "mods/jesomi-buddy/art/confused-2.png"],
         status: "Needs your help!",
         sub: `${blocked.length} needs you`,
         color: t.blocked,
@@ -119,7 +130,7 @@ export default class JesomiBuddy extends View {
     const done = list.filter((a) => a.status === "done");
     if (done.length > 0) {
       return {
-        sprite: "mods/jesomi-buddy/art/wave.png",
+        frames: ["mods/jesomi-buddy/art/wave.png", "mods/jesomi-buddy/art/wave-2.png"],
         status: "All done! ✨",
         sub: `${done.length} done`,
         color: t.done,
@@ -131,7 +142,7 @@ export default class JesomiBuddy extends View {
     const working = list.filter((a) => a.status === "working");
     if (working.length > 0) {
       return {
-        sprite: "mods/jesomi-buddy/art/walk.png",
+        frames: ["mods/jesomi-buddy/art/walk.png", "mods/jesomi-buddy/art/walk-2.png"],
         status: "Casting code magic... ✨",
         sub: `${working.length} working`,
         color: t.working,
@@ -150,13 +161,24 @@ export default class JesomiBuddy extends View {
         : "mods/jesomi-buddy/art/sleep.png";
 
     return {
-      sprite,
+      frames: [sprite],
       status: lines[this.pet % lines.length],
       sub: list.length > 0 ? `${list.length} idle` : (variant === "winter" ? "snow standby" : "cozy standby"),
       color: t.accent,
       target: null,
       pulse: false,
     };
+  }
+
+  // Agents in click order: the top-priority group first (blocked, then done,
+  // then working), so repeated clicks walk every agent instead of always
+  // landing on the first one of the top group. Resets when the queue changes.
+  focusQueue() {
+    const queue = ["blocked", "done", "working"]
+      .flatMap((status) => agents().filter((a) => a.status === status).map((a) => a.address));
+    const key = queue.join(",");
+    if (key !== this.queueKey) { this.queueKey = key; this.clickIndex = 0; }
+    return queue;
   }
 
   renderRenameDialog(t) {
@@ -234,12 +256,18 @@ export default class JesomiBuddy extends View {
     const width = sidebar?.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
     const narrow = width < EXPANDED_THRESHOLD;
     const m = this.mood(t, variant);
+    this.frameCount = m.frames.length;
+    const sprite = m.frames[this.frame % m.frames.length];
+    const queue = this.focusQueue();
+    if (queue.length > 1) m.sub = `${m.sub} · ${this.clickIndex % queue.length + 1}/${queue.length}`;
     const name = buddyName();
     const tintBg = withAlpha(t.accent, "22");
 
     const onClick = (_e, cx) => {
-      if (m.target) {
-        run("agent.focus", { terminal: m.target });
+      const queue = this.focusQueue();
+      if (queue.length > 0) {
+        run("agent.focus", { terminal: queue[this.clickIndex % queue.length] });
+        this.clickIndex = (this.clickIndex + 1) % queue.length;
       } else {
         this.pet = (this.pet + 1) % 3;
         cx.notify();
@@ -270,7 +298,7 @@ export default class JesomiBuddy extends View {
             .flex()
             .items_center()
             .justify_center()
-            .child(image(m.sprite).size(22))
+            .child(image(sprite).size(22))
             .child(
               div()
                 .absolute()
@@ -313,7 +341,7 @@ export default class JesomiBuddy extends View {
             .flex()
             .items_center()
             .justify_center()
-            .child(image(m.sprite).size(30))
+            .child(image(sprite).size(30))
         )
         .child(div().flex_none().text_size(12).font_semibold().text_color(t.foreground).child(name))
         .child(dot)
@@ -347,7 +375,7 @@ export default class JesomiBuddy extends View {
           .flex()
           .items_center()
           .justify_center()
-          .child(image(m.sprite).size(32))
+          .child(image(sprite).size(32))
       )
       .child(
         v_flex()
